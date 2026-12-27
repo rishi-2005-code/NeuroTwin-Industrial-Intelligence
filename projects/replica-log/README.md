@@ -45,8 +45,10 @@ PY
 3. A write requires two acknowledgements. A read requires two valid responses, including explicit misses. Both contact all three owners and wait for completion or timeout to detect conflicts. With fixed membership, any two majorities intersect. An acknowledged immutable write is therefore visible to a subsequent quorum read if storage survives.
 4. A read copies an observed value to responsive missing owners. Conflicting values raise Conflict. A repair failure is reported, and a later read can retry. Two misses and one timeout can only rule out a previously acknowledged write under the stated assumptions.
 
+Only a GET returning 404 with `{"error":"missing"}` counts as an explicit miss. An unrelated 404, duplicate JSON keys, an incomplete response or a reply over 1,024 bytes cannot contribute to quorum or authorize a repair. The report groups these unusable replies under `offline`.
+
 **Limits.** Use a single logical writer per immutable key. A write that fails to reach quorum may leave a visible copy. Retrying the same value is safe, and repair can propagate that partial write. This protocol has no transaction rollback across nodes, leader election, automatic rebalancing or consensus. Changing membership requires data migration. A loopback demo cannot establish multi-host availability. The HTTP endpoints are unauthenticated and intended only for isolated synthetic experiments.
 
 ## Verification
 
-[Ten tests](test_replication.py) cover process restarts, durable reads, missing versus unavailable, conflicting writes, failed repair, malformed payloads and owner placement. One sends 24 concurrent retries of the same reading and checks each database contains exactly one row. Another verifies placement on 2,000 keys when adding a fifth node. All results can be reproduced without cloud credentials.
+[The tests](test_replication.py) cover process restarts, durable reads, missing versus unavailable, conflicting writes, failed repair, malformed payloads, HTTP response framing and owner placement. One sends 24 concurrent retries of the same reading and checks each database contains exactly one row. Another verifies placement on 2,000 keys when adding a fifth node. All results can be reproduced without cloud credentials.

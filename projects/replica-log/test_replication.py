@@ -1,13 +1,47 @@
 from concurrent.futures import ThreadPoolExecutor
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPResponse
+from io import BytesIO
 from pathlib import Path
 import sqlite3
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from cluster import Cluster, Conflict, Unavailable, request
+from cluster import MAX_REPLY_BYTES, Cluster, Conflict, Unavailable, request
 from demo import lab
 from node import FIELD
+
+
+class ReplyTests(TestCase):
+    def exchange(self, status, body, *, value=None, length=None):
+        # Exercise real HTTPResponse framing without another server process.
+        size = len(body) if length is None else length
+        header = f"HTTP/1.1 {status} Test\r\nContent-Length: {size}\r\n\r\n"
+        sock = Mock()
+        sock.makefile.return_value = BytesIO(header.encode() + body)
+        response = HTTPResponse(sock)
+        response.begin()
+        with patch("cluster.HTTPConnection") as connection:
+            connection.return_value.getresponse.return_value = response
+            return request(5001, "/samples/pump/1", value)
+
+    def test_only_explicit_misses_can_trigger_repair(self):
+        body = b'{"error":"missing"}'
+        self.assertEqual(self.exchange(404, body), ("missing", None))
+        self.assertEqual(self.exchange(404, body, value=0), ("offline", None))
+        for invalid in (b"", b"<html>", b'{"error":"route"}', b'{"error":"x","error":"missing"}'):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(self.exchange(404, invalid), ("offline", None))
+
+    def test_validate_status_and_complete_body_before_counting_a_reply(self):
+        reading = b'{"vibration_um_s":0}'
+        self.assertEqual(self.exchange(201, reading, value=0), ("stored", 0))
+        self.assertEqual(self.exchange(201, reading), ("offline", None))
+        self.assertEqual(self.exchange(200, reading, length=len(reading) + 1), ("offline", None))
+        padded = reading.ljust(MAX_REPLY_BYTES)
+        self.assertEqual(self.exchange(200, padded), ("stored", 0))
+        self.assertEqual(self.exchange(200, padded + b"x"), ("offline", None))
+        with self.assertRaises(Conflict):
+            self.exchange(200, reading, value=1)
 
 
 class ReplicaTests(TestCase):
@@ -113,6 +147,7 @@ class ReplicaTests(TestCase):
     def test_node_validation(self):
         with lab("a") as group:
             for body, code in [('{"extra":1}', 400), ('bad', 400),
+                               ('{"vibration_um_s":2,"vibration_um_s":3}', 400),
                                ('{"' + FIELD + '":true}', 400), ('x' * 257, 413)]:
                 conn = HTTPConnection("127.0.0.1", group.ports["a"], timeout=2)
                 try:

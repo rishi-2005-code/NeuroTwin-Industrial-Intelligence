@@ -7,7 +7,9 @@ from http.client import HTTPConnection, HTTPException
 import json
 from types import MappingProxyType
 
-from node import FIELD, PATH, decode, valid_value
+from node import FIELD, PATH, decode, parse_message, valid_value
+
+MAX_REPLY_BYTES = 1024
 
 
 class Unavailable(RuntimeError):
@@ -35,18 +37,21 @@ def request(port, path, value=None):
         else:
             conn.request("PUT", path, json.dumps({FIELD: value}), {"Content-Type": "application/json"})
         reply = conn.getresponse()
-        raw = reply.read(1024)
-        if reply.status in (200, 201):
+        if reply.status == 409:
+            raise Conflict("conflicting sample at " + path)
+        # Never count a valid-looking prefix of an oversized or truncated reply.
+        raw = reply.read(MAX_REPLY_BYTES + 1)
+        if len(raw) > MAX_REPLY_BYTES or reply.length:
+            return "offline", None
+        if reply.status == 200 or (reply.status == 201 and value is not None):
             found = decode(raw)
             if value is not None and found != value:
                 raise Conflict("unexpected acknowledgement")
             return "stored", found
-        if reply.status == 409:
-            raise Conflict("conflicting sample at " + path)
-        if reply.status == 404 and value is None:
+        if reply.status == 404 and value is None and parse_message(raw) == {"error": "missing"}:
             return "missing", None
         return "offline", None
-    except (HTTPException, OSError, ValueError):
+    except (HTTPException, OSError, ValueError, RecursionError):
         return "offline", None
     finally:
         conn.close()

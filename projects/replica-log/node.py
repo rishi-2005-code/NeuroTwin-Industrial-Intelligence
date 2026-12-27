@@ -14,8 +14,18 @@ def valid_value(n):
     return type(n) is int and 0 <= n <= 1_000_000_000
 
 
+def parse_message(raw):
+    # Preserve the wire contract before json.loads collapses duplicate keys.
+    def single_field(pairs):
+        if len(pairs) != 1:
+            raise ValueError("expected a single field")
+        return dict(pairs)
+
+    return json.loads(raw, object_pairs_hook=single_field)
+
+
 def decode(raw):
-    obj = json.loads(raw)
+    obj = parse_message(raw)
     if type(obj) is not dict or set(obj) != {FIELD} or not valid_value(obj[FIELD]):
         raise ValueError("expected one nonnegative integer vibration reading")
     return obj[FIELD]
