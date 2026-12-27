@@ -45,6 +45,41 @@ class ReplyTests(TestCase):
 
 
 class ReplicaTests(TestCase):
+    def test_inspection_leaves_a_partial_write_untouched_after_restart(self):
+        with lab() as group:
+            client = group.client()
+            group.stop("b")
+            group.stop("c")
+            with self.assertRaises(Unavailable):
+                client.write("fan", 7, 0)
+            with self.assertRaises(Unavailable):
+                client.read("fan", 7, repair=False)
+            group.start("b")
+            group.start("c")
+            client = group.client()
+            observed = client.read("fan", 7, repair=False)
+            self.assertEqual(observed.value, 0)
+            self.assertEqual(observed.copies, ("a",))
+            self.assertEqual(observed.missing, ("b", "c"))
+            self.assertEqual(observed.repaired, ())
+            self.assertEqual(observed.offline, ())
+            for name in "bc":
+                self.assertEqual(request(group.ports[name], "/samples/fan/7")[0], "missing")
+            self.assertEqual(client.read("fan", 7).repaired, ("b", "c"))
+            self.assertEqual(len(client.read("fan", 7, repair=False).copies), 3)
+
+    def test_inspection_requires_a_boolean_and_rejects_conflicts(self):
+        db = Cluster({"a": 5001, "b": 5002, "c": 5003})
+        answers = {5001: ("stored", 3), 5002: ("stored", 4), 5003: ("missing", None)}
+        with patch("cluster.request", side_effect=lambda port, path, value: answers[port]) as contact:
+            with self.assertRaises(ValueError):
+                db.read("fan", 1, repair="false")
+            contact.assert_not_called()
+            with self.assertRaises(Conflict):
+                db.read("fan", 1, repair=False)
+            self.assertEqual(contact.call_count, 3)
+            self.assertTrue(all(call.args[2] is None for call in contact.call_args_list))
+
     def test_restart_repair_and_disk_persistence(self):
         with lab() as group:
             db = group.client()

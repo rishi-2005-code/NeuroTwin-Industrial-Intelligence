@@ -98,7 +98,10 @@ class Cluster:
             raise Unavailable(f"only {len(copies)} write acknowledgements; retry the same sample")
         return Report(value, copies, (), tuple(n for n in answers if n not in copies))
 
-    def read(self, device, sequence):
+    def read(self, device, sequence, *, repair=True):
+        """Set repair=False to inspect placement without copying partial writes."""
+        if type(repair) is not bool:
+            raise ValueError("repair must be a boolean")
         path = self.path(device, sequence)
         owners = self.owners(device, sequence)
         answers = self._send(owners, path, None)
@@ -114,12 +117,12 @@ class Cluster:
 
         value = found.pop()
         repaired = set()
-        if missing:
+        if repair and missing:
             for name, (state, _) in self._send(missing, path, value).items():
                 if state == "stored":
                     repaired.add(name)
                 else:
                     offline.add(name)
-        copies = tuple(n for n in owners if n not in offline)
+        copies = tuple(n for n in owners if answers[n][0] == "stored" or n in repaired)
         return Report(value, copies, tuple(sorted(missing - repaired)),
                       tuple(sorted(offline)), tuple(sorted(repaired)))

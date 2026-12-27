@@ -14,7 +14,8 @@ python3 -m unittest -v
 | Action | What the client observes |
 | --- | --- |
 | Stop B and write 720 µm/s | C and A acknowledge, B appears offline |
-| Restart B using its original database and read | B has no row, so the client repairs it |
+| Restart B and inspect with `repair=False` | B appears in `missing`, with no write to its database |
+| Read with the default settings | The client restores B's copy |
 | Read again | Three copies agree and no repair is necessary |
 | Stop A and C | A single response raises Unavailable |
 
@@ -34,6 +35,7 @@ from cluster import Cluster
 db = Cluster({"a": 8101, "b": 8102, "c": 8103})
 print(db.owners("pump-7", 42))
 print(db.write("pump-7", 42, 720))
+print(db.read("pump-7", 42, repair=False))
 print(db.read("pump-7", 42))
 PY
 ```
@@ -44,6 +46,8 @@ PY
 2. [Each node](node.py) stores a sample under a composite primary key (device, sequence). PUT /samples/pump-7/42 accepts `{"vibration_um_s":720}`. A new row returns 201, an identical retry 200 and a conflicting value 409. GET returns 200 or 404. Success follows commit.
 3. A write requires two acknowledgements. A read requires two valid responses, including explicit misses. Both contact all three owners and wait for completion or timeout to detect conflicts. With fixed membership, any two majorities intersect. An acknowledged immutable write is therefore visible to a subsequent quorum read if storage survives.
 4. A read copies an observed value to responsive missing owners. Conflicting values raise Conflict. A repair failure is reported, and a later read can retry. Two misses and one timeout can only rule out a previously acknowledged write under the stated assumptions.
+
+After a failed write, use `read(device, sequence, repair=False)` to inspect which nodes have the sample before deciding whether to repeat the write. This uses only GETs and keeps the same quorum and conflict checks. One stored value and two explicit misses will report one copy. Observing a value alone does not prove that its original write reached quorum.
 
 Only a GET returning 404 with `{"error":"missing"}` counts as an explicit miss. An unrelated 404, duplicate JSON keys, an incomplete response or a reply over 1,024 bytes cannot contribute to quorum or authorize a repair. The report groups these unusable replies under `offline`.
 

@@ -58,6 +58,7 @@ if __name__ == "__main__":
         print("Write with b down:", client.write("pump-7", 42, 720))
         group.start("b")
         client = group.client()
+        print("Inspect before repair:", client.read("pump-7", 42, repair=False))
         print("Read after restart:", client.read("pump-7", 42))
         print("Repeat read:", client.read("pump-7", 42))
         group.stop("a")
