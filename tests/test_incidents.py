@@ -145,3 +145,23 @@ class Captures(unittest.TestCase):
         self.assertIsNone(short["recovered_at"])
         self.assertEqual(short["assessment"], jam["assessment"])
         self.assertNotIn("mask", full["trace"]["fields"])
+        self.assertEqual(
+            jam["assessment"]["comparison"]["candidates"], ["Conveyor jam"]
+        )
+        self.assertEqual(jam["assessment"]["disposition"], "Inspect candidate")
+
+    def test_nearest_example_cannot_overrule_disagreement(self):
+        from lab.neuro.incidents import DEMO, review, synthetic
+
+        pairs = list(synthetic(DEMO))[:200]
+        cases = [
+            ([], "Outside simulated examples"),
+            (["Conveyor jam"], "Reference comparison disagrees"),
+            (["Quality loss", "Pumping loss"], "Multiple plausible matches"),
+        ]
+        for choices, reason in cases:
+            with patch("lab.neuro.incidents.index") as mock:
+                mock.return_value.query.return_value = {"candidates": choices}
+                result = review(pairs)["incidents"][0]["assessment"]
+            self.assertEqual(result["disposition"], "Review unknown")
+            self.assertIn(reason, result["reasons"])

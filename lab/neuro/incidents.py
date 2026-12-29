@@ -8,6 +8,7 @@ from ..line import scheduled_rows
 from ..pilot.onset import CLEAR_AFTER, FIELDS, LIMIT, RAISE_AFTER, aligned, episodes
 from .balance import audit, deviations
 from .graph import inspect_window
+from .matches import index
 
 DEMO = dict(
     seed=4,
@@ -71,10 +72,18 @@ def inspect_event(alert, x, ref):
         issues.append("Normal prediction during persistent departure")
     if deviations(observed[:8], baseline[:8], onset - 8):
         issues.append("Pre-event window already disturbed")
+    match = index().query(observed, baseline)
+    candidates = match["candidates"]
+    if not candidates:
+        issues.append("Outside simulated examples")
+    elif len(candidates) > 1:
+        issues.append("Multiple plausible matches")
+    elif candidates[0] != top:
+        issues.append("Reference comparison disagrees")
     result.pop("source")
     result.pop("available_from")
     result["disposition"] = "Review unknown" if issues else "Inspect candidate"
-    return dict(**evidence, **result, reasons=issues)
+    return dict(**evidence, **result, reasons=issues, comparison=match)
 
 
 def review(samples, source="Imported pair", include_trace=False):
