@@ -97,6 +97,8 @@ def identify(d):
         trace.append(
             dict(
                 s=round(float(d["ms"][j + 49]) / 1000, 3),
+                target_rpm=round(float(np.median(d["target_rpm"][j : j + 50]))),
+                load_ohm=round(float(d["load_ohm"][end]), 1),
                 ohm=round(float(mu[0]), 5),
                 friction=round(float(mu[1] * 1e-4), 9),
                 network_ohm=round(float(h[0]), 5),
@@ -131,18 +133,37 @@ def compare_baseline(result, reference):
     base = reference["trace"]
     if len(base) < 6:
         raise ValueError("Need at least six settled baseline windows")
+
+    # Only compare like setpoints. Index once, even on long captures.
+    def point(row):
+        return row["target_rpm"], row["load_ohm"]
+
+    groups = {}
+    for row in base:
+        groups.setdefault(point(row), []).append(row)
+    needed = {point(row) for row in result["trace"]}
+    if any(len(groups.get(key, [])) < 6 for key in needed):
+        raise ValueError(
+            "Need six baseline windows at every observed target RPM and load"
+        )
     metrics = {}
     for key in ("ohm", "friction"):
         keys = (key, "network_" + key)
-        prior = np.array([[row[k] for k in keys] for row in base])
-        center = np.median(prior, axis=0)
-        low, high = np.quantile(prior, [0.1, 0.9], axis=0)
-        if np.any(center <= 0) or np.any(high - low > 0.1 * center):
-            raise ValueError("Baseline parameters vary too widely for comparison")
+        centers = {}
+        for operating_point in needed:
+            prior = np.array(
+                [[row[k] for k in keys] for row in groups[operating_point]]
+            )
+            center = np.median(prior, axis=0)
+            low, high = np.quantile(prior, [0.1, 0.9], axis=0)
+            if np.any(center <= 0) or np.any(high - low > 0.1 * center):
+                raise ValueError("Baseline parameters vary too widely for comparison")
+            centers[operating_point] = center
         streak = direction = 0
         first = None
         previous = None
         for row in result["trace"]:
+            center = centers[point(row)]
             change = np.array([row[k] for k in keys]) / center - 1
             sign = 1 if np.all(change >= 0.15) else -1 if np.all(change <= -0.15) else 0
             # Fifty samples at 10 ms. A missing or rejected block breaks persistence.
@@ -170,6 +191,7 @@ def compare_baseline(result, reference):
         )
     return dict(
         baseline_windows=len(base),
+        matched_operating_points=len(needed),
         parameters=metrics,
         rule="Both estimates must move at least 15% in the same direction for three consecutive settled windows.",
         scope="Exploratory thresholds. Require a matched motor, target speed and comparable loads. No automatic retuning.",

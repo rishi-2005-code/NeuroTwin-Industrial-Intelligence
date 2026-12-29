@@ -103,6 +103,19 @@ class Dispatch(unittest.TestCase):
 
 
 class MotorChange(unittest.TestCase):
+    def test_baseline_requires_equivalent_operating_points(self):
+        from lab.neuro.calibrate import compare_baseline
+
+        observed = identify(simulate("healthy"))
+        reference = identify(simulate("healthy", seed=417))
+        self.assertEqual(
+            compare_baseline(observed, reference)["matched_operating_points"], 3
+        )
+        for key, value in (("target_rpm", 1950), ("load_ohm", 4.7)):
+            changed = {**observed["trace"][-1], key: value}
+            with self.assertRaisesRegex(ValueError, "target RPM and load"):
+                compare_baseline(dict(observed, trace=[changed]), reference)
+
     def test_shadow_fit_is_confirmed_only_after_three_adjacent_windows(self):
         from lab.neuro.study import motor
 
