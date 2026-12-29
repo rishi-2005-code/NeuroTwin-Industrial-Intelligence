@@ -1,6 +1,8 @@
 """Exercise the self-contained report with network access disabled."""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 from playwright.sync_api import expect
@@ -46,6 +48,20 @@ def check_replay(browser, path=Path("build/NeuroTwin-Incidents.html")):
         with page.expect_download() as download:
             page.locator("#export").click()
         payload = json.loads(download.value.path().read_text())
+        if width == 1360:
+            # Exercise JSON re-serialization in the browser, including small floats.
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "lab",
+                    "neuro",
+                    "verify-replay",
+                    download.value.path(),
+                ],
+                timeout=30,
+                check=True,
+            )
         assert len(payload["trace"]["observed"]) == 1440
         assert payload["incidents"][1]["hindsight"]["status"] == "Missed spill"
         assert not errors, errors

@@ -23,12 +23,8 @@ from .flow import adaptive
 from .graph import inspect_window
 from .matches import index
 
-DEMO = dict(
-    seed=4,
-    events=[
-        dict(start=180, duration=35, mask=2048),
-        dict(start=480, duration=245, mask=16),
-    ],
+DEMO = json.loads(
+    (ROOT / "examples/neuro/incident-day.json").read_text(encoding="utf-8")
 )
 
 

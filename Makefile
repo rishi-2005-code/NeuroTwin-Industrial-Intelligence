@@ -97,3 +97,9 @@ water-review: water-cad
 incident-eval: build/neuro build/line
 	$(PYTHON) -m tools.incident_study > build/incident-evaluation.json
 	$(PYTHON) -m tools.flow_study > build/flow-evaluation.json
+
+.PHONY: incident-demo
+incident-demo: build/line
+	$(PYTHON) -m lab neuro incidents --demo --trace > build/incident-day.json
+	$(PYTHON) -m lab neuro verify-replay build/incident-day.json
+	$(PYTHON) -c 'from pathlib import Path; import json; from lab.neuro.incidents import document; Path("build/NeuroTwin-Incidents.html").write_text(document(json.loads(Path("build/incident-day.json").read_text())), encoding="utf-8")'

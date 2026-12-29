@@ -51,7 +51,14 @@ def add(subs):
         "verify-replay",
         "sweep",
     ):
-        q = ops.add_parser(name)
+        descriptions = {
+            "incidents": "Review recurring departures in paired CSVs or a synthetic day",
+            "verify-replay": "Recompute a saved incident report from embedded traces",
+            "identify": "Estimate motor parameters and compare matched operating points",
+            "monitor": "Inspect passive ECU heartbeat records",
+            "diagnose": "Inspect one 16-minute window",
+        }
+        q = ops.add_parser(name, help=descriptions.get(name))
         if name == "study":
             for arg, kind in [
                 ("mask", int),

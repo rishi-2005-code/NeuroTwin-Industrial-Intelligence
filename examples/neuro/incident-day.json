@@ -1,0 +1,9 @@
+{
+  "seed": 4,
+  "inflow": 9.4,
+  "policy": 0,
+  "events": [
+    { "start": 180, "duration": 35, "mask": 2048 },
+    { "start": 480, "duration": 245, "mask": 16 }
+  ]
+}
