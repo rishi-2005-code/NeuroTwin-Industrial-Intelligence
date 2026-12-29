@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ..data import ROOT, parse
 from ..fleet.analysis import number
-from .calibrate import identify
+from .calibrate import compare_baseline, identify
 from .commission import commission, monitor
 from .graph import IncompleteWindow, cypher, inspect_csv
 from .study import study, sweep
@@ -82,6 +82,10 @@ def add(subs):
             )
         if name in ("monitor", "identify"):
             q.add_argument("capture", type=Path)
+        if name == "identify":
+            q.add_argument(
+                "--baseline", type=Path, help="Comparable healthy DC motor capture"
+            )
         if name == "incidents":
             q.add_argument(
                 "--html",
@@ -141,7 +145,14 @@ def execute(a):
             return dict(event=event, disposition="Insufficient context")
         return dict(event=event, **window)
     if a.action == "identify":
-        return identify(parse(a.capture.read_text()))
+        recording = parse(a.capture.read_text())
+        fit = identify(recording)
+        if a.baseline:
+            baseline = parse(a.baseline.read_text())
+            if a.baseline.samefile(a.capture):
+                raise ValueError("Choose a separate motor baseline")
+            fit["comparison"] = compare_baseline(fit, identify(baseline))
+        return fit
     if a.action == "monitor":
         return monitor(json.loads(a.capture.read_text()), a.approved)
     if a.action == "commission":

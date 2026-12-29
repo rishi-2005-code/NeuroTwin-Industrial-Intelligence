@@ -6,7 +6,7 @@ from .. import line
 from ..data import simulate
 from ..fleet.analysis import number
 from . import graph
-from .calibrate import identify
+from .calibrate import compare_baseline, identify
 from .energy import dispatch, options
 
 POLICIES = (*line.POLICIES, "Q-learning", "Predictive control")
@@ -135,7 +135,9 @@ def history(data, start):
 def motor(name):
     if name not in ("healthy", "drag", "winding"):
         raise ValueError("Invalid DC case")
-    return identify(simulate(name))
+    fit = identify(simulate(name))
+    fit["comparison"] = compare_baseline(fit, identify(simulate("healthy", seed=417)))
+    return fit
 
 
 def study(

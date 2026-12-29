@@ -100,3 +100,39 @@ class Dispatch(unittest.TestCase):
         self.assertEqual(plans[2]["exclusions"], ["Less accepted output"])
         self.assertEqual(plans[3]["cost"], plans[4]["cost"])
         self.assertTrue(plans[4]["lowest_cost_eligible"])
+
+
+class MotorChange(unittest.TestCase):
+    def test_shadow_fit_is_confirmed_only_after_three_adjacent_windows(self):
+        from lab.neuro.study import motor
+
+        for kind, changed in [
+            ("healthy", set()),
+            ("drag", {"friction"}),
+            ("winding", {"ohm"}),
+        ]:
+            comparison = motor(kind)["comparison"]["parameters"]
+            self.assertEqual(
+                {k for k, v in comparison.items() if v["status"] == "Sustained rise"},
+                changed,
+            )
+            for key in changed:
+                self.assertGreater(comparison[key]["first_confirmed_s"], 18)
+
+    def test_disagreement_gaps_and_stale_history_cannot_trigger(self):
+        from lab.neuro.calibrate import compare_baseline
+
+        healthy = identify(simulate("healthy"))
+        for reason in ("gap", "stale", "mixed"):
+            fit = identify(simulate("drag"))
+            fit["trace"] = fit["trace"][-3:]
+            if reason == "gap":
+                fit["trace"][0]["s"] -= 1
+            if reason == "stale":
+                fit["current"] = None
+            if reason == "mixed":
+                fit["trace"][-1]["network_friction"] = 0.000115
+            reading = compare_baseline(fit, healthy)["parameters"]["friction"]
+            self.assertNotEqual(reading["status"], "Sustained rise")
+        with self.assertRaises(ValueError):
+            compare_baseline(healthy, identify(simulate("drag")))

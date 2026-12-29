@@ -120,3 +120,57 @@ def identify(d):
         status="Current" if fresh else "Historical only",
         assumption="Approximate posterior under fixed noise assumptions. Shadow estimates only.",
     )
+
+
+def compare_baseline(result, reference):
+    """Look for sustained change shared by two estimators on the same motor.
+
+    The caller supplies a separately accepted, comparable reference. The two
+    estimators share measurements, so agreement is evidence, not independence.
+    """
+    base = reference["trace"]
+    if len(base) < 6:
+        raise ValueError("Need at least six settled baseline windows")
+    metrics = {}
+    for key in ("ohm", "friction"):
+        keys = (key, "network_" + key)
+        prior = np.array([[row[k] for k in keys] for row in base])
+        center = np.median(prior, axis=0)
+        low, high = np.quantile(prior, [0.1, 0.9], axis=0)
+        if np.any(center <= 0) or np.any(high - low > 0.1 * center):
+            raise ValueError("Baseline parameters vary too widely for comparison")
+        streak = direction = 0
+        first = None
+        previous = None
+        for row in result["trace"]:
+            change = np.array([row[k] for k in keys]) / center - 1
+            sign = 1 if np.all(change >= 0.15) else -1 if np.all(change <= -0.15) else 0
+            # Fifty samples at 10 ms. A missing or rejected block breaks persistence.
+            if (
+                previous is None
+                or not 0.44 <= row["s"] - previous <= 0.56
+                or direction != sign
+            ):
+                streak = 0
+            direction = sign
+            streak = streak + 1 if sign else 0
+            if streak == 3 and first is None:
+                first = row["s"]
+            previous = row["s"]
+        metrics[key] = dict(
+            baseline=float(center[0]),
+            recursive_change_pct=round(float(change[0]) * 100, 2),
+            network_change_pct=round(float(change[1]) * 100, 2),
+            first_confirmed_s=first,
+            status="Historical only"
+            if result["current"] is None
+            else ("Sustained rise" if direction > 0 else "Sustained fall")
+            if streak >= 3
+            else "No sustained change",
+        )
+    return dict(
+        baseline_windows=len(base),
+        parameters=metrics,
+        rule="Both estimates must move at least 15% in the same direction for three consecutive settled windows.",
+        scope="Exploratory thresholds. Require a matched motor, target speed and comparable loads. No automatic retuning.",
+    )
