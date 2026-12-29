@@ -4,6 +4,7 @@ import json
 
 import numpy as np
 
+from ..data import ROOT
 from ..line import scheduled_rows
 from ..pilot.onset import (
     CLEAR_AFTER,
@@ -150,6 +151,25 @@ def review(samples, source="Imported pair", include_trace=False):
     return result
 
 
+def document(report):
+    """Inline only the allowlisted signals, with no source paths or remote resources."""
+    if "trace" not in report:
+        raise ValueError("Replay document requires a trace")
+    folder = ROOT / "web" / "incidents"
+    payload = json.dumps(report, separators=(",", ":"), allow_nan=False).replace(
+        "<", "\\u003c"
+    )
+    return (
+        (folder / "index.html")
+        .read_text(encoding="utf-8")
+        .replace("/* THEME */", (folder / "style.css").read_text(encoding="utf-8"))
+        .replace(
+            "/* APPLICATION */", (folder / "replay.js").read_text(encoding="utf-8")
+        )
+        .replace("REPORT_DATA", payload)
+    )
+
+
 def run(args):
     if args.capture:
         if not args.baseline:
@@ -162,4 +182,14 @@ def run(args):
         plan = DEMO if args.demo else json.loads(args.schedule.read_text())
         samples = synthetic(plan)
         label = "Synthetic line replay"
-    return review(samples, label, args.trace)
+    output = getattr(args, "html", None)
+    report = review(samples, label, args.trace or bool(output))
+    if output:
+        if output.suffix.lower() != ".html":
+            raise ValueError("Choose a new .html output file")
+        page = document(report)
+        with output.open("x", encoding="utf-8") as f:
+            f.write(page)
+    if not args.trace:
+        report.pop("trace", None)
+    return report

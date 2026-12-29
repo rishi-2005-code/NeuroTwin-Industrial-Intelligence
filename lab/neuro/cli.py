@@ -83,6 +83,11 @@ def add(subs):
         if name in ("monitor", "identify"):
             q.add_argument("capture", type=Path)
         if name == "incidents":
+            q.add_argument(
+                "--html",
+                type=Path,
+                help="New self-contained HTML replay, including samples",
+            )
             source = q.add_mutually_exclusive_group(required=True)
             source.add_argument("capture", nargs="?", type=Path)
             source.add_argument(

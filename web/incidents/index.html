@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Incident replay · NeuroTwin</title>
+<style>/* THEME */</style>
+</head>
+<body>
+<header>
+  <nav aria-label="Report">
+    <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+      <rect width="36" height="36" fill="#0d3941" rx="10"/>
+      <path d="M5 21h6l5-12 5 18 4-11h6" stroke="#80f3d8" fill="none" stroke-linejoin="round" stroke-width="2.6"/>
+    </svg>
+    <strong>NeuroTwin</strong><span class="brand">Industrial Intelligence</span>
+    <span class="source" id="source"></span>
+    <button id="export" class="dark"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 1v9M4 6l4 4 4-4M2 10v4h12v-4"/></svg> Export JSON</button>
+  </nav>
+</header>
+<main>
+  <div class="heading">
+    <div><small>Treatment line &nbsp; / &nbsp; Read-only study</small>
+      <h1>Incident replay</h1></div>
+    <div id="stats"></div>
+  </div>
+  <p class="warning" role="alert" id="warning" hidden></p>
+  <section class="plot" aria-label="Paired telemetry">
+    <div class="tools">
+      <label for="signal" class="sr">Measured signal</label><select id="signal"></select>
+      <div class="legend"><span>Observed</span><span>Reference</span></div>
+      <div class="switch"><button id="all" aria-pressed="true">Full trace</button><button id="detail" aria-pressed="false">At onset</button></div>
+    </div>
+    <canvas id="chart" role="img" aria-label="Observed and reference readings. Use the slider to inspect each minute."></canvas>
+    <div class="controls">
+      <output id="clock" for="minute"></output>
+      <input type="range" id="minute" aria-label="Inspection minute" step="1">
+      <div class="legend"><span id="observed"></span><span id="reference"></span></div>
+    </div>
+  </section>
+  <div class="workspace">
+    <aside>
+      <h2>Incidents <span id="count"></span></h2>
+      <div id="events" role="group" aria-label="Select an incident"></div>
+      <p id="rule"></p>
+    </aside>
+    <section class="card" id="summary" aria-live="polite" aria-label="Incident evidence"></section>
+  </div>
+  <footer>NeuroTwin &nbsp; / &nbsp; Offline analysis <span>Models trained on synthetic data. For engineering review only.</span></footer>
+</main>
+<script type="application/json" id="data">REPORT_DATA</script>
+<script>/* APPLICATION */</script>
+</body>
+</html>

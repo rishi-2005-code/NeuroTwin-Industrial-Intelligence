@@ -14,6 +14,33 @@ NORMAL = "1,0,0,0,0,0,0,0,1,0"
 
 
 class Captures(unittest.TestCase):
+    def test_report_preserves_existing_files_and_escapes_markup(self):
+        from lab.neuro.incidents import document, review, run
+        from lab.pilot.onset import aligned
+
+        self.samples(18)
+        args = SimpleNamespace(
+            capture=self.path,
+            baseline=self.base,
+            trace=False,
+            html=self.path.with_suffix(".html"),
+        )
+        result = run(args)
+        page = args.html.read_text()
+        self.assertNotIn("trace", result)
+        self.assertIn('"observed":[[', page)
+        self.assertNotIn("REPORT_DATA", page)
+        self.assertNotIn(str(self.path), page)
+        with self.assertRaises(FileExistsError):
+            run(args)
+        report = review(
+            aligned(self.path, self.base), "</script><script>alert(1)", True
+        )
+        self.assertNotIn("</script><script>", document(report))
+        args.html = self.base
+        with self.assertRaises(ValueError):
+            run(args)
+
     def test_short_capture_keeps_detection_without_guessing(self):
         self.samples(20, range(17, 20))
         args = SimpleNamespace(
