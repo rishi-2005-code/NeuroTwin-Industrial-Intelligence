@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from check_fleet import check
+from check_incidents import check_replay
 from check_mobile import visit
 from playwright.sync_api import expect, sync_playwright
 
@@ -76,6 +77,7 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(
             executable_path=os.getenv("CHROME_BIN"), args=["--no-sandbox"]
         )
+        check_replay(browser)
         with server() as served:
             for url in [
                 served,

@@ -77,6 +77,14 @@ class Routes:
                 return self.fleet_reply({"error": "Access denied"}, 403)
             except ValueError:
                 return self.fleet_reply({"error": "Check pagination"}, 400)
+        if name == "incident-demo" and self.store.demo:
+            from ..neuro.incidents import demo_document
+
+            try:
+                content = demo_document().encode()
+            except (ValueError, OSError):
+                return self.fleet_reply({"error": "Run make build/line first"}, 503)
+            return self.fleet_reply(content, mime="text/plain; charset=utf-8")
         if name == "info":
             from ..pilot.tenants import identity
 

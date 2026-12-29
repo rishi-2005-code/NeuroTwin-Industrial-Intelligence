@@ -1,6 +1,7 @@
 """Evidence-limited review of matched, one-minute treatment line captures."""
 
 import json
+from functools import lru_cache
 
 import numpy as np
 
@@ -168,6 +169,11 @@ def document(report):
         )
         .replace("REPORT_DATA", payload)
     )
+
+
+@lru_cache(maxsize=1)
+def demo_document():
+    return document(review(synthetic(DEMO), "Synthetic line replay", True))
 
 
 def run(args):

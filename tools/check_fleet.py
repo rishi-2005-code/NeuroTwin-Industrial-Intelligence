@@ -150,6 +150,10 @@ def check(browser, host, offline):
                         "document.documentElement.scrollWidth<=innerWidth"
                     )
             if tab == "neuro":
+                if not mobile:
+                    with page.expect_download() as download:
+                        page.click("#nt-incidents")
+                    assert "Synthetic line replay" in download.value.path().read_text()
                 expect(page.locator("#nt-remaining")).to_contain_text("200 min")
                 expect(page.locator(".nt-kpis")).to_contain_text("11:25")
                 if not mobile:
@@ -233,6 +237,9 @@ def check(browser, host, offline):
     expect(preview.locator("#body")).to_contain_text("Procurement forecast")
     preview.click('[data-tab="neuro"]')
     expect(preview.locator("#nt-clock")).to_contain_text("08:08")
+    with preview.expect_download() as download:
+        preview.click("#nt-incidents")
+    assert "Synthetic line replay" in download.value.path().read_text()
     preview.select_option("#nt-presets", "1")
     expect(preview.locator(".nt-kpis .stat").last).to_contain_text("0 m³")
     preview.close()

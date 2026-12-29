@@ -4,6 +4,7 @@ import gzip
 import json
 
 from .data import FAULTS, ROOT, SCENARIOS, simulate
+from .neuro.incidents import demo_document
 from .server import extensions, payload
 
 
@@ -27,6 +28,7 @@ def fleet_document():
             for k in ids
         }
         obj = dict(
+            incidentReplay=demo_document(),
             water=store.call("water", dict(asset="P-001")),
             engineering=store.call("engineering", dict(asset="P-001")),
             industry={k: store.call("industry", dict(asset=k)) for k in ids},
@@ -129,6 +131,9 @@ def build(path):
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(page, encoding="utf-8")
+    path.with_name("NeuroTwin-Incidents.html").write_text(
+        demo_document(), encoding="utf-8"
+    )
     path.with_name("NeuroTwin-Pump-Twin.html").write_text(
         pack["fleetDocument"].replace("<body>", '<body data-start="water">', 1),
         encoding="utf-8",

@@ -90,7 +90,8 @@ function neuroPanel(r) {
  <p>Outlet event means no flow for more than half the hour.</p>
  </section></div>
  <div class="box nt-note"><strong>Inflow sensitivity</strong> &nbsp; ${risk.spill_count} of ${risk.trials} scenarios spill by midnight if the fault persists. ${risk.low !== null ? `The 5th percentile is ${when(risk.low)}. ${risk.high === null ? "The 95th lies beyond the day." : "The 95th is " + when(risk.high) + "."}` : ""} This range uses assumed flow variation of ±${fmt(cfg.spread * 100)}%. It gives no operating authorization.</div>
- <div id="nt-tabs" class="row">${["Control", "Power & costs", "Motor calibration", "ECU tests"].map((v, i) => `<button data-panel="${i}" aria-pressed="${i === 0}">${v}</button>`).join("")}<button id="nt-download">Export study</button></div>
+ <div id="nt-tabs" class="row">${["Control", "Power & costs", "Motor calibration", "ECU tests"].map((v, i) => `<button data-panel="${i}" aria-pressed="${i === 0}">${v}</button>`).join("")}<button id="nt-download">Export study</button>
+ ${offline?.incidentReplay || demo ? '<button id="nt-incidents">Download incident demo</button><span id="nt-demo-status" role="status"></span>' : ""}</div>
  <section class="box" data-nt="0"><h2>Dispatch comparison</h2>
  <p>${E(trial.name)} has the lowest simulated bill among schedules that preserve accepted output and do not increase overflow versus fixed rotation.</p>
  ${table(
@@ -241,6 +242,27 @@ function neuroPanel(r) {
     stop();
     slider.value = cfg.start + cfg.duration;
     show();
+  };
+  const replay = $("nt-incidents");
+  if (replay) replay.onclick = async () => {
+    stop();
+    const status = $("nt-demo-status");
+    replay.disabled = true;
+    status.textContent = "Preparing demo…";
+    try {
+      let html = offline?.incidentReplay;
+      if (!html) {
+        const response = await fetch("/fleet/incident-demo");
+        if (!response.ok) throw new Error("Demo unavailable");
+        html = await response.text();
+      }
+      download("NeuroTwin-Incidents.html", html, "text/html");
+      status.textContent = "Open the downloaded HTML to explore the sample day.";
+    } catch {
+      status.textContent = "Demo unavailable. Check the native line build.";
+    } finally {
+      replay.disabled = false;
+    }
   };
   $("nt-download").onclick = () =>
     download(
