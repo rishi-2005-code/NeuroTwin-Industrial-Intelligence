@@ -94,5 +94,6 @@ water-review: water-cad
 	$(PYTHON) tools/water_pack.py
 
 .PHONY: incident-eval
-incident-eval: build/neuro
+incident-eval: build/neuro build/line
 	$(PYTHON) -m tools.incident_study > build/incident-evaluation.json
+	$(PYTHON) -m tools.flow_study > build/flow-evaluation.json

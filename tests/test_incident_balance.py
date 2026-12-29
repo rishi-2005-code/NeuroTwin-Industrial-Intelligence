@@ -102,3 +102,16 @@ class Inventory(unittest.TestCase):
         for profile in [[1] * 239, [1] * 239 + [-1], [np.inf] * 240]:
             with self.assertRaises(ValueError):
                 cascade(x, inlet_profile=profile)
+
+    def test_forecast_study_reports_misses_and_false_positives(self):
+        from tools.flow_study import compare, summarize
+
+        old, new, used = compare(
+            dict(seed=4, events=[dict(start=480, duration=300, mask=16)])
+        )
+        self.assertTrue(used)
+        self.assertEqual(summarize([old])["missed"], 1)
+        scores = summarize([new, dict(status="False alert", timing_error_min=None)])
+        self.assertEqual(scores["detected"], 1)
+        self.assertEqual(scores["false_alerts"], 1)
+        self.assertEqual(scores["timing_mae_min"], 4)

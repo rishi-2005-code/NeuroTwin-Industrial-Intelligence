@@ -1,0 +1,82 @@
+{
+  "scope": "144 synthetic, persistent faults at known onset. The harmonic basis shares frequencies with the simulator.",
+  "design": "Evaluate 240 minutes after observing eight affected minutes. Timing error uses only pairs where both prediction and observation spill.",
+  "masks": {
+    "16": {
+      "constant": {
+        "trials": 36,
+        "detected": 20,
+        "missed": 4,
+        "false_alerts": 0,
+        "no_spill": 12,
+        "timing_mae_min": 39.25
+      },
+      "adaptive_with_fallback": {
+        "trials": 36,
+        "detected": 24,
+        "missed": 0,
+        "false_alerts": 2,
+        "no_spill": 10,
+        "timing_mae_min": 31.12
+      },
+      "accepted": 36
+    },
+    "3": {
+      "constant": {
+        "trials": 36,
+        "detected": 24,
+        "missed": 2,
+        "false_alerts": 0,
+        "no_spill": 10,
+        "timing_mae_min": 19.12
+      },
+      "adaptive_with_fallback": {
+        "trials": 36,
+        "detected": 26,
+        "missed": 0,
+        "false_alerts": 0,
+        "no_spill": 10,
+        "timing_mae_min": 0.0
+      },
+      "accepted": 36
+    },
+    "12": {
+      "constant": {
+        "trials": 36,
+        "detected": 22,
+        "missed": 2,
+        "false_alerts": 0,
+        "no_spill": 12,
+        "timing_mae_min": 27.95
+      },
+      "adaptive_with_fallback": {
+        "trials": 36,
+        "detected": 24,
+        "missed": 0,
+        "false_alerts": 2,
+        "no_spill": 10,
+        "timing_mae_min": 19.96
+      },
+      "accepted": 36
+    },
+    "256": {
+      "constant": {
+        "trials": 36,
+        "detected": 24,
+        "missed": 2,
+        "false_alerts": 0,
+        "no_spill": 10,
+        "timing_mae_min": 19.12
+      },
+      "adaptive_with_fallback": {
+        "trials": 36,
+        "detected": 26,
+        "missed": 0,
+        "false_alerts": 0,
+        "no_spill": 10,
+        "timing_mae_min": 0.0
+      },
+      "accepted": 36
+    }
+  }
+}
