@@ -7,7 +7,7 @@ from ..data import ROOT, parse
 from ..fleet.analysis import number
 from .calibrate import identify
 from .commission import commission, monitor
-from .graph import cypher, inspect_csv
+from .graph import IncompleteWindow, cypher, inspect_csv
 from .study import study, sweep
 
 SPEC = ROOT / "examples/neuro/commission.json"
@@ -110,9 +110,11 @@ def execute(a):
             return dict(event=event, disposition="No persistent departure")
         if event["prior_minutes"] < 8 or event["onset"] > 1432:
             return dict(event=event, disposition="Insufficient context")
-        return dict(
-            event=event, **inspect_csv(a.capture, event["onset"], a.candidate, a.onnx)
-        )
+        try:
+            window = inspect_csv(a.capture, event["onset"], a.candidate, a.onnx)
+        except IncompleteWindow:
+            return dict(event=event, disposition="Insufficient context")
+        return dict(event=event, **window)
     if a.action == "identify":
         return identify(parse(a.capture.read_text()))
     if a.action == "monitor":

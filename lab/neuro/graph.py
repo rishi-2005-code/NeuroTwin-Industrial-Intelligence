@@ -122,6 +122,9 @@ def rank(p, f):
         or f.shape != (4,)
         or not np.isfinite(p).all()
         or not np.isfinite(f).all()
+        or np.any((p < 0) | (p > 1))
+        or not np.isclose(p.sum(), 1)
+        or np.any((f < 0) | (f > 1))
     ):
         raise ValueError("Invalid network output")
     order = p.argsort()[::-1]
@@ -135,8 +138,12 @@ def rank(p, f):
     )
 
 
+class IncompleteWindow(ValueError):
+    """The event is real, but its sixteen samples aren't all available."""
+
+
 def inspect_csv(path, onset, candidate=None, onnx=False):
-    from ..pilot.onset import cascade, stream
+    from ..pilot.onset import stream
 
     if type(onset) is not int or onset < 8 or onset > 1432:
         raise ValueError("Choose an observed onset with eight minutes on each side")
@@ -150,8 +157,22 @@ def inspect_csv(path, onset, candidate=None, onnx=False):
         if len(series) == 16:
             break
     if len(series) != 16:
-        raise ValueError("Capture lacks the required sixteen minutes")
-    raw = np.asarray(series)
+        raise IncompleteWindow("Capture lacks the required sixteen minutes")
+    return inspect_window(series, onset, candidate, onnx)
+
+
+def inspect_window(series, onset, candidate=None, onnx=False):
+    """Use the identical evidence cutoff for the two readers and the projection."""
+    from ..pilot.onset import cascade
+    from ..works.inference import compare
+
+    if type(onset) is not int or not 8 <= onset <= 1432:
+        raise ValueError("Invalid window onset")
+    if onnx and candidate:
+        raise ValueError("Choose a single inference backend")
+    raw = np.asarray(series, dtype=float)
+    if raw.shape != (16, 10) or not np.isfinite(raw).all():
+        raise ValueError("Expected exactly 16 complete telemetry frames")
     if onnx:
         try:
             import onnxruntime as ort
@@ -163,18 +184,17 @@ def inspect_csv(path, onset, candidate=None, onnx=False):
         )
         a, b = session.run(None, {"features": features(raw)[None].astype("float32")})
         exp = np.exp(a[0] - a.max())
-        answer = rank(exp / exp.sum(), 1 / (1 + np.exp(-b[0])))
+        answer = rank(exp / exp.sum(), 1 / (1 + np.exp(-np.clip(b[0], -40, 40))))
     else:
         w = json.loads(candidate.read_text())["graph"] if candidate else None
         answer = rank(*infer(features(raw), w))
-    from ..works.inference import compare
-
+    reader = compare(raw, answer)
     return dict(
-        second_reader=compare(raw, answer),
+        second_reader=reader,
         source="Imported one-minute observations",
         onset=onset,
         cascade=cascade(raw),
-        disposition="Review unknown" if answer["ambiguous"] else "Inspect candidate",
+        disposition="Review unknown" if reader["review"] else "Inspect candidate",
         available_from=onset + 8,
         backend="ONNX Runtime" if onnx else ("candidate" if candidate else "NumPy"),
         **answer,
