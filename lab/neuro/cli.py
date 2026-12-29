@@ -96,6 +96,11 @@ def add(subs):
             )
         if name == "incidents":
             q.add_argument(
+                "--export-pair",
+                type=Path,
+                help="New directory for two measurement-only CSVs",
+            )
+            q.add_argument(
                 "--html",
                 type=Path,
                 help="New self-contained HTML replay, including samples",

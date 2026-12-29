@@ -14,6 +14,29 @@ NORMAL = "1,0,0,0,0,0,0,0,1,0"
 
 
 class Captures(unittest.TestCase):
+    def test_measurement_export_and_import_are_lossless_and_never_clobber(self):
+        from lab.neuro.incidents import run
+
+        folder = self.path.parent / "pair"
+        args = SimpleNamespace(
+            demo=True, capture=None, baseline=None, export_pair=folder, trace=False
+        )
+        demo = run(args)
+        self.assertNotIn("trace", demo)
+        with self.assertRaises(ValueError):
+            run(args)
+        for name in ("observed.csv", "reference.csv"):
+            self.assertEqual((folder / name).read_text().splitlines()[0], HEADER)
+        imported = run(
+            SimpleNamespace(
+                capture=folder / "observed.csv",
+                baseline=folder / "reference.csv",
+                trace=False,
+            )
+        )
+        for key in ("incidents", "drift", "balance", "provenance"):
+            self.assertEqual(demo[key], imported[key])
+
     def test_report_preserves_existing_files_and_escapes_markup(self):
         from lab.neuro.incidents import document, review, run
         from lab.pilot.onset import aligned

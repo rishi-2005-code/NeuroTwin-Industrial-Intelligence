@@ -1,5 +1,6 @@
 """Evidence-limited review of matched, one-minute treatment line captures."""
 
+import csv
 import json
 from functools import lru_cache
 
@@ -176,6 +177,20 @@ def demo_document():
     return document(review(synthetic(DEMO), "Synthetic line replay", True))
 
 
+def export_pair(report, folder):
+    """Publish the exact aligned matrices without controller or schedule labels."""
+    trace = report["trace"]
+    folder.mkdir(mode=0o700)
+    for key in ("observed", "reference"):
+        with (folder / (key + ".csv")).open(
+            "x", newline="", encoding="utf-8"
+        ) as target:
+            writer = csv.writer(target)
+            writer.writerow(["minute", *trace["fields"]])
+            for minute, row in enumerate(trace[key], report["start"]):
+                writer.writerow([minute, *row])
+
+
 def run(args):
     if args.capture:
         if not args.baseline:
@@ -189,13 +204,20 @@ def run(args):
         samples = synthetic(plan)
         label = "Synthetic line replay"
     output = getattr(args, "html", None)
-    report = review(samples, label, args.trace or bool(output))
+    folder = getattr(args, "export_pair", None)
+    report = review(samples, label, args.trace or bool(output or folder))
+    if folder and (
+        folder.exists() or (output and folder.resolve() == output.resolve())
+    ):
+        raise ValueError("Choose a new directory for the paired CSV files")
     if output:
         if output.suffix.lower() != ".html":
             raise ValueError("Choose a new .html output file")
         page = document(report)
         with output.open("x", encoding="utf-8") as f:
             f.write(page)
+    if folder:
+        export_pair(report, folder)
     if not args.trace:
         report.pop("trace", None)
     return report
