@@ -281,6 +281,109 @@ function outlook(panel, event) {
   panel.append(box);
 }
 
+function evidence(panel, event) {
+  const a = event.assessment;
+  if (a.departures?.length) {
+    panel.append(node("h3", "Signals above tolerance"));
+    const points = node("div", null, "departures");
+    for (const d of a.departures) {
+      const j = fields.indexOf(d.signal);
+      const b = node("button"),
+        label = node("span", names[j] + " · " + time(d.peak_minute));
+      label.append(
+        node(
+          "span",
+          fmt(d.observed) + " vs " + fmt(d.reference) + " " + units[j],
+        ),
+      );
+      const change =
+        d.signal === "levels"
+          ? "Invalid pattern"
+          : fmt(d.peak_ratio) + "× limit";
+      b.append(label, node("strong", change));
+      b.title = "Inspect " + names[j] + " at " + time(d.peak_minute);
+      b.onclick = () => {
+        signal.value = d.signal;
+        zoom = true;
+        range(d.peak_minute);
+        minute.focus({ preventScroll: true });
+        chart.scrollIntoView({ block: "center" });
+      };
+      points.append(b);
+    }
+    panel.append(points);
+  }
+  if (!a.comparison) return;
+  const box = node("details");
+  box.append(node("summary", "Examine the model evidence"));
+  const readers = node("div", null, "estimates readers");
+  readers.append(
+    metric("Graph", a.hypotheses[0].cause),
+    metric("Decision tree", a.second_reader.hypothesis),
+    metric("Plausible matches", a.comparison.candidates.join(", ") || "None"),
+  );
+  box.append(readers, node("h3", "Graph ranking"));
+  for (const r of a.hypotheses) {
+    const line = node("div", null, "hypothesis");
+    const bar = node("meter");
+    bar.setAttribute("aria-label", r.cause + " graph score");
+    bar.min = 0;
+    bar.max = 1;
+    bar.value = r.score;
+    line.append(node("span", r.cause), bar, node("span", r.score.toFixed(3)));
+    box.append(line);
+  }
+  box.append(
+    node(
+      "p",
+      "Graph scores rank hypotheses. They are not calibrated probabilities.",
+    ),
+    node("h3", "Closest simulated cases"),
+  );
+  for (const r of a.comparison.nearest) {
+    const row = node("div", null, "neighbor"),
+      spec = r.scenario;
+    const main = node("strong", r.cause);
+    main.append(
+      node(
+        "span",
+        "Inlet " +
+          fmt(spec.inflow) +
+          " m³/h · " +
+          time(spec.start) +
+          " · Seed " +
+          spec.seed,
+      ),
+    );
+    row.append(main, node("span", "Distance " + fmt(r.distance)));
+    box.append(row);
+  }
+  for (const [k, v] of Object.entries(a.comparison.ruled_out))
+    box.append(node("p", k + " excluded. " + v + "."));
+  box.append(
+    node(
+      "p",
+      "Smaller distances mean closer sensor patterns. Each fault has its own limit, fitted on matched synthetic cases.",
+    ),
+  );
+  const fit = a.adaptive;
+  if (fit.accepted) {
+    box.append(
+      node("h3", "Inlet validation"),
+      node(
+        "p",
+        fit.history_min +
+          " prior reference minutes. Mean absolute error on the last hour was " +
+          fmt(fit.validation_mae_m3h) +
+          " m³/h for the fitted curve and " +
+          fmt(fit.flat_mae_m3h) +
+          " m³/h for constant flow. Both use the same transfer assumptions.",
+      ),
+    );
+  }
+  panel.append(box);
+}
+
 function selectIncident(e) {
   selected = e;
   Array.from(get("events").children).forEach((b, i) =>
@@ -310,27 +413,7 @@ function selectIncident(e) {
   if (a.reasons.length)
     panel.append(node("p", a.reasons.join(" · "), "warning"));
   outlook(panel, e);
-  if (a.departures) {
-    panel.append(node("h3", "Signals above tolerance"));
-    for (const d of a.departures) {
-      const j = fields.indexOf(d.signal);
-      panel.append(
-        node(
-          "p",
-          names[j] +
-            " at " +
-            time(d.peak_minute) +
-            " — " +
-            fmt(d.observed) +
-            " vs " +
-            fmt(d.reference) +
-            " " +
-            units[j] +
-            " in the reference.",
-        ),
-      );
-    }
-  }
+  evidence(panel, e);
   signal.value = a.departures?.[0]?.signal || e.first_signal;
   range(e.onset + Math.min(7, end - e.onset));
 }

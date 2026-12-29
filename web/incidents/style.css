@@ -522,3 +522,67 @@ summary {
     padding-left: 8px;
   }
 }
+.departures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(232px, 100%), 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.departures button,
+.neighbor {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  text-align: left;
+}
+.departures strong {
+  color: var(--sea);
+  font-size: 12px;
+}
+.departures span span,
+.neighbor strong span {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+.neighbor {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.readers .metric strong {
+  font-size: 14px;
+}
+.hypothesis {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(40px, 1.6fr) auto;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+.hypothesis meter {
+  width: 100%;
+}
+details h3 {
+  margin: 16px 0 6px;
+  font-size: 13px;
+}
+details:last-child {
+  margin-bottom: 0;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+@media (max-width: 560px) {
+  .estimates.readers {
+    grid-template-columns: 1fr;
+  }
+  .estimates.readers .metric:last-child {
+    padding: 0;
+    border: none;
+  }
+  .neighbor {
+    flex-wrap: wrap;
+  }
+}
