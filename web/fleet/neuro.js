@@ -20,9 +20,7 @@ function neuroPanel(r) {
     `<label>${label}<select name="${k}">${options.map(([v, name]) => `<option value="${v}" ${cfg[k] === v ? "selected" : ""}>${E(name)}</option>`).join("")}</select></label>`;
   const numeric = (k, label, min, max) =>
     field(k, label, "number", cfg[k], `min="${min}" max="${max}"`);
-  const trial = r.strategies
-    .filter((x) => x.eligible)
-    .sort((a, b) => a.cost - b.cost)[0];
+  const trial = r.strategies.find((x) => x.lowest_cost_eligible);
   const hypothesis = d.hypotheses[0].cause;
   const chart = (data, colors) => {
     const max = Math.max(0.001, ...data.flat());
@@ -116,7 +114,7 @@ function neuroPanel(r) {
        fmt(x.spill, 2),
        fmt(x.accepted, 2),
        cash(x.cost),
-       x.eligible ? "Eligible" : badge("Inspect · losses"),
+       x.eligible ? (x.lowest_cost_eligible ? "Lowest eligible bill" : "Eligible") : badge(E(x.exclusions.join(" · "))),
      ]),
    ),
  )}

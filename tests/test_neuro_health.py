@@ -73,3 +73,30 @@ class InflowForecast(unittest.TestCase):
                 for v in result["inlet_trials"]
             )
         )
+
+
+class Dispatch(unittest.TestCase):
+    def test_full_precision_constraints_and_price_ties(self):
+        from unittest.mock import patch
+
+        from lab.neuro.study import strategies
+
+        native = "\n".join(
+            f"{cost} 100 10 {spill} {accepted} 32 0 0"
+            for cost, spill, accepted in [
+                (400, 0, 100),
+                (300, 0.00002, 100),
+                (305, 0, 99.99998),
+                (350.004, 0, 100),
+                (350.001, 0, 100),
+            ]
+        )
+        with patch("lab.neuro.study.graph.run", return_value=native):
+            plans = strategies((16, 480, 300, 9.4, 0, 0))
+        self.assertEqual(
+            [p["eligible"] for p in plans], [True, False, False, True, True]
+        )
+        self.assertEqual(plans[1]["exclusions"], ["More overflow"])
+        self.assertEqual(plans[2]["exclusions"], ["Less accepted output"])
+        self.assertEqual(plans[3]["cost"], plans[4]["cost"])
+        self.assertTrue(plans[4]["lowest_cost_eligible"])

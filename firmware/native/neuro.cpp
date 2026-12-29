@@ -106,6 +106,7 @@ int mpc(const State& s, int t, Case x) {
   return picked;
 }
 void compare(Case x) {
+  std::cout << std::setprecision(17);
   int policy[N] = {};
   for (auto& p : policy)
     if (!(std::cin >> p) || p < 0 || p > 2) throw std::runtime_error("Invalid Q policy");

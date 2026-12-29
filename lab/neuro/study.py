@@ -65,11 +65,24 @@ def forecast(case, asof, spread):
 def strategies(case):
     txt = " ".join(map(str, (*case, *graph.weights()["policy"]))) + "\n"
     plans = []
+    costs = []
     for name, row in zip(POLICIES, graph.run("compare", txt).splitlines(), strict=True):
         cost, kwh, starts, spill, output, *steps = map(float, row.split())
+        if not plans:
+            base_spill, base_output, base_cost = spill, output, cost
+        # Exclude simulator roundoff only. Display precision is much coarser.
+        losses = []
+        if spill > base_spill + 1e-9:
+            losses.append("More overflow")
+        if output < base_output - 1e-9:
+            losses.append("Less accepted output")
+        costs.append(cost)
         plans.append(
             dict(
                 name=name,
+                eligible=not losses,
+                exclusions=losses,
+                cost_delta=round(cost - base_cost, 4),
                 energy=round(kwh, 3),
                 cost=round(cost, 2),
                 starts=int(starts),
@@ -78,10 +91,12 @@ def strategies(case):
                 peak_blocks=list(map(int, steps)),
             )
         )
-    for p in plans:
-        p["eligible"] = (
-            p["spill"] <= plans[0]["spill"] and p["accepted"] >= plans[0]["accepted"]
-        )
+    best = min(
+        (i for i, p in enumerate(plans) if p["eligible"]),
+        key=lambda i: (costs[i], plans[i]["starts"], i),
+    )
+    for i, p in enumerate(plans):
+        p["lowest_cost_eligible"] = i == best
     return plans
 
 
