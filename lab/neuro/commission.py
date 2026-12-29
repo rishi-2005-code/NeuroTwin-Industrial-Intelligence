@@ -16,17 +16,47 @@ SIZES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64)
 
 def monitor(records, approved, period=10000):
     """Inspect normalized, local capture records. No socket or bus interface."""
+    if (
+        not isinstance(records, list)
+        or not records
+        or type(period) is not int
+        or period <= 0
+        or not isinstance(approved, str)
+        or not approved.strip()
+    ):
+        raise ValueError(
+            "Need a nonempty record list, approved profile and positive period"
+        )
     last = {}
     findings = []
+    sources = {
+        name: dict(
+            frames=0,
+            flagged=0,
+            max_gap_us=None,
+            estimated_missing=0,
+            ambiguous_jumps=0,
+            duplicates=0,
+        )
+        for name in ROLES.values()
+    }
     for idx, r in enumerate(records):
+        if (
+            not isinstance(r, dict)
+            or not {"id", "us", "bytes", "seq", "profile"} <= r.keys()
+            or not isinstance(r["profile"], str)
+        ):
+            raise ValueError(f"Incomplete capture record {idx}")
         codes = []
-        src = ROLES.get(r["id"])
         ts, seq = r["us"], r["seq"]
         if (
             any(type(v) is not int or v < 0 for v in (ts, seq, r["id"], r["bytes"]))
             or seq > 255
+            or r["id"] > 0x1FFFFFFF
+            or ts > 2**64 - 1
         ):
             raise ValueError("Invalid capture record")
+        src = ROLES.get(r["id"])
         if not src:
             codes.append("unregistered source")
         if r["bytes"] not in SIZES:
@@ -36,18 +66,36 @@ def monitor(records, approved, period=10000):
         if src in last:
             t, s = last[src]
             elapsed = ts - t
+            stats = sources[src]
+            if elapsed >= 0:
+                stats["max_gap_us"] = max(elapsed, stats["max_gap_us"] or 0)
             if elapsed < 0.8 * period:
                 codes.append("early or repeated")
             if elapsed > 1.2 * period:
                 codes.append("heartbeat gap")
             if seq != (s + 1) % 256:
                 codes.append("sequence discontinuity")
+                delta = (seq - s) % 256
+                if delta == 0 and 0 <= elapsed < 2 * period:
+                    stats["duplicates"] += 1
+                elif 1 < delta < 128 and abs(elapsed - delta * period) <= 0.2 * period:
+                    stats["estimated_missing"] += delta - 1
+                else:
+                    stats["ambiguous_jumps"] += 1
+            if elapsed < 0:
+                codes.append("timestamp regression")
         if src:
-            last[src] = ts, seq
+            sources[src]["frames"] += 1
+            sources[src]["flagged"] += bool(codes)
+            # A delayed frame must not roll back the next sequence check.
+            if src not in last or ts > last[src][0]:
+                last[src] = ts, seq
         if codes:
             findings.append(dict(index=idx, source=src, us=ts, flags=codes))
     return dict(
         records=len(records),
+        sources=sources,
+        absent=[name for name, stats in sources.items() if not stats["frames"]],
         findings=findings,
         counts=dict(Counter(c for f in findings for c in f["flags"])),
     )

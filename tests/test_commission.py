@@ -12,6 +12,32 @@ from lab.neuro.commission import bus, commission, monitor, replies
 
 
 class VirtualCommissioning(unittest.TestCase):
+    def test_monitor_distinguishes_loss_duplicates_and_late_delivery(self):
+        raw = dict(id=304, profile="plant", bytes=8)
+        trace = [
+            dict(raw, seq=s, us=t)
+            for s, t in [(254, 0), (1, 30000), (1, 30000), (0, 20000), (2, 40000)]
+        ]
+        result = monitor(trace, "plant")
+        stats = result["sources"]["primary"]
+        self.assertEqual(
+            (stats["estimated_missing"], stats["duplicates"], stats["ambiguous_jumps"]),
+            (2, 1, 1),
+        )
+        self.assertEqual(stats["max_gap_us"], 30000)
+        self.assertEqual(result["absent"], ["standby", "levels"])
+        self.assertEqual(result["counts"]["timestamp regression"], 1)
+        self.assertEqual(stats["flagged"], 3)
+        for invalid in [
+            [],
+            [{}],
+            [None],
+            [dict(trace[0], id=[])],
+            [dict(trace[0], us=True)],
+        ]:
+            with self.assertRaises(ValueError):
+                monitor(invalid, "plant")
+
     def test_contract(self):
         r = commission(47)
         self.assertTrue(r["passed"])
@@ -77,10 +103,13 @@ class VirtualCommissioning(unittest.TestCase):
             selected.append([r["id"] for r in result["references"]])
             return result
 
-        with patch.dict(os.environ, {"FLEET_OLLAMA": "local"}), patch(
-            "lab.fleet.services.summarize", side_effect=record
+        with (
+            patch.dict(os.environ, {"FLEET_OLLAMA": "local"}),
+            patch("lab.fleet.services.summarize", side_effect=record),
         ):
-            trend = fleet.call("ask", dict(asset="P-001", question="Explain this trend"))
+            trend = fleet.call(
+                "ask", dict(asset="P-001", question="Explain this trend")
+            )
             self.assertGreater(len(trend["references"]), 1)
             fleet.call("ask", dict(asset="P-001", question="Find similar repairs"))
             issue = fleet.call("ask", dict(asset="M-005", question="Why this flag?"))
