@@ -45,3 +45,31 @@ class MotorEvidence(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 identify({**d, **change})
+
+
+class InflowForecast(unittest.TestCase):
+    def test_prior_spill_does_not_contaminate_future_timing_or_volume(self):
+        from lab.line import rows
+        from lab.neuro.study import forecast
+
+        result = forecast((16, 480, 960, 9.4, 0, 0), 800, 0.1)
+        self.assertEqual(result["previous"], 688)
+        self.assertGreaterEqual(result["nominal"], 800)
+        truth = rows(16, 480, 960)
+        for section, key in [
+            (truth[:800], "previous_spill_m3"),
+            (truth[800:], "nominal_additional_m3"),
+        ]:
+            self.assertAlmostEqual(
+                sum(r["spill_m3"] for r in section), result[key], places=4
+            )
+        self.assertEqual(len(result["inlet_trials"]), 41)
+        self.assertEqual(
+            [r["change_pct"] for r in result["inlet_trials"][::20]], [-10, 0, 10]
+        )
+        self.assertTrue(
+            all(
+                v["first_spill"] is None or v["first_spill"] >= 800
+                for v in result["inlet_trials"]
+            )
+        )

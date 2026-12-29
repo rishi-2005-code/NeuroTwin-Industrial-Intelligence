@@ -16,17 +16,38 @@ def forecast(case, asof, spread):
     raw = graph.run(
         "risk", " ".join(map(str, (*case, asof, spread))) + "\n"
     ).splitlines()
-    before, *levels = map(float, raw[0].split())
+    before, *levels, prior_spill = map(float, raw[0].split())
     events = [(int(t), float(q)) for t, q in (s.split() for s in raw[1:-1])]
     ordered = sorted(t if t >= 0 else 1440 for t, _ in events)
     last, first, windows = map(int, raw[-1].split())
 
     def time(t):
-        return t if 0 <= t < 1440 else None
+        return int(t) if 0 <= t < 1440 else None
+
+    if (
+        len(events) != 41
+        or len(levels) != 3
+        or any(
+            (t != -1 and not asof <= t < 1440) or not 0 <= q < 1e6 for t, q in events
+        )
+    ):
+        raise ValueError("Invalid inlet scenario results")
+    trials = [
+        dict(
+            change_pct=round((i - 20) * spread * 5, 5),
+            first_spill=time(t),
+            additional_m3=round(q, 5),
+        )
+        for i, (t, q) in enumerate(events)
+    ]
 
     return dict(
         asof=asof,
         previous=time(before),
+        previous_spill_m3=round(prior_spill, 5),
+        inlet_trials=trials,
+        nominal_additional_m3=trials[20]["additional_m3"],
+        worst_additional_m3=max(row["additional_m3"] for row in trials),
         volumes=levels,
         nominal=time(events[20][0]),
         low=time(ordered[2]),

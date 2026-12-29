@@ -16,12 +16,15 @@ void forecast(Case x, int policy, int asof, double spread) {
   // Keep the observed state fixed in every alternative. Future inlet uncertainty
   // applies only after the observation cutoff. An unresolved fault persists.
   std::cout << initial.a.first_spill << " " << initial.wet << " " << initial.buffer << " "
-            << initial.screen << "\n";
+            << initial.screen << " " << initial.a.spill << "\n";
   for (int i = -20; i <= 20; ++i) {
     State s = initial;
+    // Keep the cumulative mass ledger intact, but timestamp future spills
+    // independently of any overflow in the observation period.
+    s.a.first_spill = -1;
     for (int t = asof; t < 1440; t++)
       advance(s, t, x.mask, x.base * (1 + spread * i / 20.), policy, x.seed);
-    std::cout << s.a.first_spill << " " << s.a.spill << "\n";
+    std::cout << s.a.first_spill << " " << s.a.spill - initial.a.spill << "\n";
   }
   // Recompute through end of day including recovery lag, even after clearing.
   int last = -1, first = -1, windows = 0;

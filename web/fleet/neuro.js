@@ -65,7 +65,7 @@ function neuroPanel(r) {
  </div></details></form>`
  }</section>
  <div class="nt-kpis">
- ${stat("Projected first spill", when(risk.nominal), risk.nominal === null ? "None by midnight" : "If the fault persists")}
+ ${stat("Next projected spill", when(risk.nominal), risk.nominal === null ? "None by midnight" : "If the fault persists")}
  ${stat("Time to spill", risk.minutes_left === null ? "—" : risk.minutes_left + " min", "Forecast at " + when(risk.asof))}
  ${stat("Last spill-free clearance", when(risk.last_clear), risk.last_clear !== null ? "Including recovery lag" : risk.windows === 0 ? "No remaining window" : "No single cutoff today")}
  ${stat("Spill in selected replay", fmt(r.outcome.overflow_m3, 3) + " m³", fmt(r.outcome.good_m3) + " m³ accepted")}
@@ -89,7 +89,11 @@ function neuroPanel(r) {
    .join("")}
  <p>Outlet event means no flow for more than half the hour.</p>
  </section></div>
- <div class="box nt-note"><strong>Inflow sensitivity</strong> &nbsp; ${risk.spill_count} of ${risk.trials} scenarios spill by midnight if the fault persists. ${risk.low !== null ? `The 5th percentile is ${when(risk.low)}. ${risk.high === null ? "The 95th lies beyond the day." : "The 95th is " + when(risk.high) + "."}` : ""} This range uses assumed flow variation of ±${fmt(cfg.spread * 100)}%. It gives no operating authorization.</div>
+ <div class="box nt-note"><strong>Inflow sensitivity</strong> &nbsp; ${risk.spill_count} of ${risk.trials} scenarios spill after the cutoff if the fault persists. ${risk.low !== null ? `The 5th percentile is ${when(risk.low)}. ${risk.high === null ? "The 95th lies beyond the day." : "The 95th is " + when(risk.high) + "."}` : ""} The grid varies inlet flow by ±${fmt(cfg.spread * 100)}%. Counts are not probabilities.
+ <details><summary>Spill volume by inlet scenario</summary>
+ <p>${fmt(risk.previous_spill_m3, 3)} m³ before the cutoff. Additional spill is ${fmt(risk.nominal_additional_m3, 3)} m³ at nominal flow and up to ${fmt(risk.worst_additional_m3, 3)} m³ across the grid.</p>
+ ${table(["Inlet change", "Next spill", "Additional m³"], risk.inlet_trials.map((v) => cells([fmt(v.change_pct, 3) + "%", when(v.first_spill), fmt(v.additional_m3, 3)])))}
+ </details></div>
  <div id="nt-tabs" class="row">${["Control", "Power & costs", "Motor calibration", "ECU tests"].map((v, i) => `<button data-panel="${i}" aria-pressed="${i === 0}">${v}</button>`).join("")}<button id="nt-download">Export study</button>
  ${offline?.incidentReplay || demo ? '<button id="nt-incidents">Download incident demo</button><span id="nt-demo-status" role="status"></span>' : ""}</div>
  <section class="box" data-nt="0"><h2>Dispatch comparison</h2>
