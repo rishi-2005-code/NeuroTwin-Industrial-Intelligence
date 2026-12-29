@@ -93,18 +93,20 @@ inline Observation advance(State& s, int t, int f, double base, int policy, int 
   return {wet, buffer,  screen, inflow, q * 60, cut * 60, sent * 60,
           kw,  quality, spill,  sw,     d,      v.alarm};
 }
-Totals run(int fault, int first, int span, double base, int policy, int seed, bool trace) {
+template <typename FaultAt>
+Totals simulate_day(FaultAt fault_at, double base, int policy, int seed, bool trace) {
   // m3 at start, one minute integration. A screen conveyor drains the last stage.
   State state;
   if (trace)
     std::cout
         << "minute,levels,buffer_pct,screen_pct,disabled,previous,peak,policy,demand,alarm,wet,"
            "buffer,screen,in_m3h,pump_m3h,cut_m3h,out_m3h,spill_m3,kw,inr,quality,events\n";
-  for (int t = 0; t < 1440; t++) {
-    int f = (t >= first && t < first + span) ? fault : 0;
-
-    advance(state, t, f, base, policy, seed, trace);
-  }
+  for (int t = 0; t < 1440; t++)
+    advance(state, t, fault_at(t), base, policy, seed, trace);
   return state.a;
+}
+Totals run(int fault, int first, int span, double base, int policy, int seed, bool trace) {
+  return simulate_day([=](int t) { return (t >= first && t - first < span) ? fault : 0; },
+                      base, policy, seed, trace);
 }
 }  // namespace line_model

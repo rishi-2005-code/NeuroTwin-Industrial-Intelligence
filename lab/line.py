@@ -80,6 +80,43 @@ def rows(mask=0, start=480, duration=300, inflow=9.4, policy=0, seed=0):
     ]
 
 
+def scheduled_rows(events, inflow=9.4, policy=0, seed=0):
+    """Replay a full day with continuous inventory across overlapping events."""
+    number(inflow, 0.1, 35)
+    if (
+        type(policy) is not int
+        or policy not in range(3)
+        or type(seed) is not int
+        or not 0 <= seed <= 5000
+    ):
+        raise ValueError("Invalid schedule policy or seed")
+    if not isinstance(events, list) or len(events) > 1440:
+        raise ValueError("Supply up to 1440 scheduled events")
+    masks = [0] * 1440
+    for e in events:
+        if (
+            not isinstance(e, dict)
+            or set(e) != {"start", "duration", "mask"}
+            or any(type(v) is not int for v in e.values())
+        ):
+            raise ValueError("Expected integer start, duration and mask per event")
+        start, span, mask = e["start"], e["duration"], e["mask"]
+        if start < 0 or span < 1 or start + span > 1440 or not 1 <= mask <= 4095:
+            raise ValueError("Invalid event mask or day boundary")
+        for t in range(start, start + span):
+            masks[t] |= mask
+    if not BINARY.is_file():
+        raise ValueError("Run make build/line first")
+    payload = " ".join(map(str, [inflow, policy, seed, *masks])) + "\n"
+    out = subprocess.check_output(
+        [BINARY, "--schedule"], input=payload, text=True, timeout=8
+    )
+    return [
+        {k: float(v) for k, v in row.items()}
+        for row in csv.DictReader(out.splitlines())
+    ]
+
+
 def summary(data):
     def total(k):
         return sum(r[k] for r in data)
