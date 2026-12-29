@@ -63,29 +63,80 @@ def _parse(reader):
         yield previous, values
 
 
-def detect(path, reference):
-    """Find the first persistent departure. Never inspect future measurements to pick onset."""
-    consecutive = 0
-    seen = 0
-    for pair in zip(stream(path), stream(reference), strict=True):
-        (t, x), (rt, normal) = pair
+SWITCHES = (0, 1, 3, 7, 15)
+RAISE_AFTER = 3
+CLEAR_AFTER = 5
+
+
+def departures(observed, reference):
+    """Absolute residuals in tolerance units for one sample or an entire trace."""
+    z = np.abs(observed - reference) / LIMIT
+    # A shift in a valid switch pattern alone is not a level fault.
+    z[..., -1] = ~np.isin(observed[..., -1], SWITCHES)
+    return z
+
+
+def aligned(path, reference):
+    for (t, x), (rt, normal) in zip(stream(path), stream(reference), strict=True):
         if rt != t:
             raise ValueError("Reference and observation minutes must match")
-        z = np.abs(x - normal) / LIMIT
-        # A shift in a valid switch pattern alone is not a level fault.
-        z[-1] = float(x[-1] not in (0, 1, 3, 7, 15))
+        if normal[-1] not in SWITCHES:
+            raise ValueError(f"Invalid reference level pattern at minute {t}")
+        yield t, x, normal
+
+
+def transitions(samples):
+    """Emit immutable opening and recovery records as their evidence arrives."""
+    active = False
+    streak = quiet = 0
+    seen = 0
+    for t, x, normal in samples:
+        seen += 1
+        z = departures(x, normal)
         if z.max() >= 1:
-            if not consecutive:
+            quiet = 0
+            if active:
+                continue
+            if not streak:
                 start = t
                 reason = FIELDS[int(z.argmax())]
-            consecutive += 1
+            streak += 1
+            if streak == RAISE_AFTER:
+                active = True
+                yield dict(
+                    onset=start,
+                    detected_at=t,
+                    first_signal=reason,
+                    prior_minutes=seen - RAISE_AFTER,
+                )
         else:
-            consecutive = 0
-        seen += 1
-        if consecutive == 3:
-            return dict(
-                onset=start, detected_at=t, first_signal=reason, prior_minutes=seen - 3
-            )
+            streak = 0
+            if active:
+                quiet += 1
+                if quiet == CLEAR_AFTER:
+                    active = False
+                    yield dict(quiet_from=t - CLEAR_AFTER + 1, recovered_at=t)
+    return seen
+
+
+def episodes(samples):
+    """Scan the entire paired recording, retaining unresolved alerts at its end."""
+    alerts = []
+    for change in transitions(samples):
+        if "onset" in change:
+            alerts.append(dict(**change, quiet_from=None, recovered_at=None))
+        else:
+            alerts[-1].update(change)
+    return alerts
+
+
+def detect(path, reference):
+    """Stop at the first confirmed opening, without reading the next sample."""
+    events = transitions(aligned(path, reference))
+    try:
+        return next(events)
+    except StopIteration as end:
+        seen = end.value
     if seen < 16:
         raise ValueError("Need at least sixteen aligned minutes")
     return dict(onset=None, detected_at=None, first_signal=None, observed=seen)

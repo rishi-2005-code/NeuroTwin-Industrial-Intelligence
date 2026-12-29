@@ -73,3 +73,32 @@ class Captures(unittest.TestCase):
         self.path.write_text(f"\ufeff{HEADER},annotation\n34,{NORMAL},test\n")
         [(t, row)] = stream(self.path)
         self.assertEqual((t, len(row)), (34, len(FIELDS)))
+
+    def test_multiple_departures_and_recovery_hysteresis(self):
+        from lab.pilot.onset import aligned, detect, episodes
+
+        self.samples(
+            32, [101, 102, 105, 106, 107, 112, 118, 119, 120, 129, 130, 131], start=100
+        )
+        events = episodes(aligned(self.path, self.base))
+        self.assertEqual([e["onset"] for e in events], [105, 118, 129])
+        self.assertEqual([e["recovered_at"] for e in events], [117, 125, None])
+        self.assertEqual(events[0]["quiet_from"], 113)
+        first = detect(self.path, self.base)
+        self.assertEqual(
+            first,
+            dict(onset=105, detected_at=107, prior_minutes=5, first_signal="quality"),
+        )
+
+    def test_first_alert_is_causal_full_replay_checks_tail(self):
+        from lab.pilot.onset import aligned, detect, episodes
+
+        self.samples(18, range(9, 16))
+        with self.path.open("a") as out:
+            out.write(f"18,{NORMAL}\n")
+        self.assertEqual(detect(self.path, self.base)["detected_at"], 11)
+        with self.assertRaises(ValueError):
+            episodes(aligned(self.path, self.base))
+        self.base.write_text(self.base.read_text().replace(",1,0\n", ",1,-1\n"))
+        with self.assertRaisesRegex(ValueError, "reference level"):
+            detect(self.path, self.base)
