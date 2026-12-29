@@ -15,6 +15,7 @@ from ..pilot.onset import (
     stress_test,
 )
 from .balance import audit, deviations, reconcile
+from .flow import adaptive
 from .graph import inspect_window
 from .matches import index
 
@@ -68,6 +69,7 @@ def inspect_event(alert, x, ref):
     if issues:
         return dict(**evidence, disposition="Measurements withheld", reasons=issues)
     result = inspect_window(observed, onset)
+    result["adaptive"] = adaptive(observed, ref[: j + 8, 3])
     result["sensitivity"] = stress_test(observed)
     if result["ambiguous"]:
         issues.append("Weak graph score")
@@ -114,6 +116,16 @@ def review(samples, source="Imported pair", include_trace=False):
         # Recovery information and end-of-day totals never enter inference.
         alert["assessment"] = inspect_event(alert, x, ref)
         alert["hindsight"] = reconcile(x, start, alert["assessment"])
+        model = alert["assessment"].get("adaptive", {})
+        if model.get("accepted"):
+            alert["adaptive_hindsight"] = reconcile(
+                x,
+                start,
+                dict(
+                    available_from=alert["assessment"]["available_from"],
+                    cascade=model["cascade"],
+                ),
+            )
     result = dict(
         schema="neurotwin.incidents.v1",
         source=source,

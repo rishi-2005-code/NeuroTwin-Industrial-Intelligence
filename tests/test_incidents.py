@@ -146,6 +146,8 @@ class Captures(unittest.TestCase):
         self.assertEqual(short["assessment"], jam["assessment"])
         self.assertEqual(short["hindsight"]["status"], "Incomplete horizon")
         self.assertEqual(jam["hindsight"]["status"], "Missed spill")
+        self.assertEqual(jam["adaptive_hindsight"]["status"], "Spill detected")
+        self.assertLessEqual(abs(jam["adaptive_hindsight"]["timing_error_min"]), 5)
         self.assertNotIn("mask", full["trace"]["fields"])
         self.assertEqual(
             jam["assessment"]["comparison"]["candidates"], ["Conveyor jam"]

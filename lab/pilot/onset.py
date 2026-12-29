@@ -142,7 +142,7 @@ def detect(path, reference):
     return dict(onset=None, detected_at=None, first_signal=None, observed=seen)
 
 
-def cascade(rows, response_min=45, *, inlet_scale=1.0):
+def cascade(rows, response_min=45, *, inlet_scale=1.0, inlet_profile=None):
     """Storage balance under the last eight minutes' mean rates, including downstream blocking."""
     if type(response_min) is not int or not 0 <= response_min <= 240:
         raise ValueError("Response time must be a whole minute within the horizon")
@@ -159,12 +159,24 @@ def cascade(rows, response_min=45, *, inlet_scale=1.0):
         raise ValueError("Need eight valid stage measurements")
     wet, buffer, screen = x[-1, :3]
     inlet, pump, cut, out = x[:, 3:7].mean(0) / 60
-    inlet *= inlet_scale
+    rates = (
+        np.full(240, inlet)
+        if inlet_profile is None
+        else np.asarray(inlet_profile, dtype=float) / 60
+    )
+    if (
+        rates.shape != (240,)
+        or not np.isfinite(rates).all()
+        or (rates < 0).any()
+        or (rates > 1000 / 60).any()
+    ):
+        raise ValueError("Need 240 nonnegative, bounded hourly inlet rates")
+    rates = rates * inlet_scale
     initial = wet + buffer + screen
     transferred = 0.0
     marks = {}
     spill = 0.0
-    for minute in range(1, 241):
+    for minute, inlet in enumerate(rates, 1):
         wet += inlet
         if wet > 20 + 1e-8:
             marks.setdefault("Overflow", minute)
@@ -192,7 +204,7 @@ def cascade(rows, response_min=45, *, inlet_scale=1.0):
         end_storage_m3=[round(float(v), 4) for v in (wet, buffer, screen)],
         throughput_m3=round(float(transferred), 4),
         balance_error_m3=float(
-            abs(initial + 240 * inlet - spill - transferred - wet - buffer - screen)
+            abs(initial + rates.sum() - spill - transferred - wet - buffer - screen)
         ),
         horizon_min=240,
         response_margin_min=marks["Overflow"] - response_min

@@ -83,3 +83,22 @@ class Inventory(unittest.TestCase):
         self.assertEqual(record["peak_minute"], 34)
         self.assertEqual(record["minutes"], 2)
         self.assertEqual(record["peak_ratio"], 4.5)
+
+    def test_harmonic_forecast_must_beat_holdout_and_bound_shift(self):
+        from lab.neuro.flow import adaptive
+
+        t = np.arange(360)
+        flow = 10 + 2 * np.sin(0.009 * t) + 1.5 * np.cos(0.037 * t)
+        x = np.zeros((16, 10))
+        x[:, 3] = flow[-16:]
+        r = adaptive(x, flow)
+        self.assertTrue(r["accepted"])
+        self.assertEqual(r["validation_mae_m3h"], 0)
+        self.assertLess(r["cascade"]["balance_error_m3"], 1e-8)
+        self.assertFalse(adaptive(x, flow[:239])["accepted"])
+        self.assertFalse(adaptive(x, np.ones(360))["accepted"])
+        x[-1, 3] *= 2
+        self.assertFalse(adaptive(x, flow)["accepted"])
+        for profile in [[1] * 239, [1] * 239 + [-1], [np.inf] * 240]:
+            with self.assertRaises(ValueError):
+                cascade(x, inlet_profile=profile)
