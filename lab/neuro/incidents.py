@@ -18,6 +18,7 @@ from ..pilot.onset import (
 )
 from .balance import audit, deviations, reconcile
 from .drift import watches
+from .evidence import fingerprints
 from .flow import adaptive
 from .graph import inspect_window
 from .matches import index
@@ -136,6 +137,7 @@ def review(samples, source="Imported pair", include_trace=False):
         start=start,
         end=pairs[-1][0],
         minutes=len(pairs),
+        provenance=fingerprints(x, ref, start),
         rules=dict(
             open_after=RAISE_AFTER,
             clear_after=CLEAR_AFTER,
@@ -149,7 +151,7 @@ def review(samples, source="Imported pair", include_trace=False):
     )
     if include_trace:
         result["trace"] = dict(
-            fields=FIELDS, observed=x.tolist(), reference=ref.tolist()
+            fields=list(FIELDS), observed=x.tolist(), reference=ref.tolist()
         )
     return result
 

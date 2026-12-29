@@ -196,3 +196,24 @@ class Captures(unittest.TestCase):
                 result = review(pairs)["incidents"][0]["assessment"]
             self.assertEqual(result["disposition"], "Review unknown")
             self.assertIn(reason, result["reasons"])
+
+    def test_recompute_export_and_detect_changes_to_results_or_samples(self):
+        import json
+
+        from lab.neuro.evidence import verify
+        from lab.neuro.incidents import review
+        from lab.pilot.onset import aligned
+
+        self.samples(50, range(15, 25))
+        obj = json.loads(
+            json.dumps(review(aligned(self.path, self.base), include_trace=True))
+        )
+        self.assertTrue(verify(obj)["matches"])
+        obj["incidents"][0]["assessment"]["disposition"] = "ok"
+        self.assertEqual(verify(obj)["changed_sections"], ["incidents"])
+        obj["trace"]["observed"][40][7] = 1
+        self.assertIn("provenance", verify(obj)["changed_sections"])
+        for invalid in [True, -3, None, "1", float("nan")]:
+            obj["trace"]["reference"][30][1] = invalid
+            with self.assertRaises(ValueError):
+                verify(obj)

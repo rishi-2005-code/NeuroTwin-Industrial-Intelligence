@@ -48,6 +48,7 @@ def add(subs):
         "cypher",
         "diagnose",
         "incidents",
+        "verify-replay",
         "sweep",
     ):
         q = ops.add_parser(name)
@@ -80,7 +81,7 @@ def add(subs):
                 action="store_true",
                 help="Exit with status 1 for any missed acceptance target",
             )
-        if name in ("monitor", "identify"):
+        if name in ("monitor", "identify", "verify-replay"):
             q.add_argument("capture", type=Path)
         if name == "identify":
             q.add_argument(
@@ -123,6 +124,10 @@ def add(subs):
 
 
 def execute(a):
+    if a.action == "verify-replay":
+        from .evidence import load_and_verify
+
+        return load_and_verify(a.capture)
     if a.action == "incidents":
         from .incidents import run
 
@@ -187,6 +192,8 @@ def run(a):
     except (KeyError, TypeError) as e:
         raise ValueError("Check the scenario or capture fields") from e
     print(json.dumps(result, allow_nan=False, indent=2))
+    if a.action == "verify-replay" and not result["matches"]:
+        raise SystemExit(1)
     if a.action == "commission" and (
         not result["firmware"]["passed"] or (a.strict and not result["passed"])
     ):

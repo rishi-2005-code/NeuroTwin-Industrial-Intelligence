@@ -20,6 +20,22 @@ FIELDS = (
 LIMIT = np.array([0.65, 0.4, 0.35, 2, 6, 7, 7, 2, 0.08, 1])
 
 
+def validate_readings(values):
+    """Apply the same limits to CSV records and exported replay matrices."""
+    if (
+        values.ndim not in (1, 2)
+        or values.shape[-1] != len(FIELDS)
+        or not np.isfinite(values).all()
+        or np.any(values[..., :9] < 0)
+        or np.any(values[..., :3] > [20, 8, 4])
+        # The demo line peaks below 103 m³/h and 11 kW.
+        or np.any(values[..., 3:8] > 1000)
+        or np.any(values[..., 8] > 1)
+        or not np.isin(values[..., 9], range(-1, 16)).all()
+    ):
+        raise ValueError("Invalid plant signal")
+
+
 def stream(path):
     """Read named telemetry only. A duplicate column would silently shadow data."""
     try:
@@ -48,17 +64,7 @@ def _parse(reader):
             raise ValueError("Expected a whole minute within the day")
         if previous is not None and t != previous + 1:
             raise ValueError("Non-contiguous observation time")
-        if (
-            not np.isfinite(values).all()
-            or np.any(values[:9] < 0)
-            or np.any(values[:3] > [20, 8, 4])
-            # The demo line peaks below 103 m³/h and 11 kW. Reject
-            # unit errors and readings that would overflow the models.
-            or np.any(values[3:8] > 1000)
-            or values[8] > 1
-            or values[9] not in range(-1, 16)
-        ):
-            raise ValueError("Invalid plant signal")
+        validate_readings(values)
         previous = int(t)
         yield previous, values
 
