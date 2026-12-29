@@ -6,6 +6,14 @@ This laboratory project combines a DC motor–generator simulator, a three-phase
 
 [NeuroTwin Industrial Intelligence experiments](docs/neuro.md) · [Plant twin and planning](docs/plant.md) · [Fleet and maintenance guide](docs/fleet.md) · [Industrial laboratory guide](docs/industry.md) · [Safety and validation](docs/assurance.md) · [ESP32 bench](docs/hardware.md) · [CAN breakout](hardware/hub/README.md) · [Automated checks](.github/workflows/verify.yml)
 
+## Incident replay
+
+**Would a constant-flow forecast miss the next spill?** Run `make incident-demo` after [installation](#start-on-macos-or-linux) and open `build/NeuroTwin-Incidents.html`. Compare ten measured and reference signals, inspect each fault hypothesis, and test how a change in inlet flow affects the next four hours.
+
+In the simulated conveyor jam the fixed-flow projection missed the spill. The adaptive estimate was four minutes late. On a broader 144-scenario test, the adaptive forecast caught ten additional spills and raised four false alerts. The report keeps both forecasts alongside the observed outcome.
+
+[Replay walkthrough and CSV schema](docs/incident-replay.md) · [Editable fault schedule](examples/neuro/incident-day.json) · [Fault study](reports/incident-evaluation.json) · [Spill study](reports/flow-evaluation.json)
+
 ## Motor and pump workbench
 
 **Can extra shaft drag hide lost flow?** Under **Fleet → Pump twin**, choose **Combined** at 85% speed. Compare the flow meter with the drive-only estimate and inspect the impeller in 3D. Replay 15 synthetic cases and explore how temperature and loading change the remaining-life estimate.

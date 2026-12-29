@@ -4,6 +4,8 @@ A conveyor jams at 08:00. How much time is left before the wet well spills, and 
 
 ## Run the demo
 
+For a full day with multiple fault intervals, matched examples and forecast scoring, see the [incident replay walkthrough](incident-replay.md).
+
 After [installing the project dependencies](../README.md#start-on-macos-or-linux), run these commands from the repository root.
 
 ```bash
@@ -88,7 +90,11 @@ Updates include site ID, parent fingerprint, sample count and weights. For anoth
 ```bash
 python -m lab run drag --out build/drag.csv
 python -m lab neuro identify build/drag.csv
+python -m lab run healthy --out build/reference-motor.csv
+python -m lab neuro identify build/drag.csv --baseline build/reference-motor.csv
 ```
+
+Use a separate accepted baseline from the same motor. Comparison requires six stable windows at each observed target RPM and load rounded to 0.1 Ω. A change requires three consecutive settled windows with both estimates at least 15% from their respective baseline medians in the same direction. These are exploratory demo settings. After a dropout, `latest` preserves the historical estimate while `current` becomes null. Check `age_ms` and `exclusions` before interpreting a fit.
 
 The 100 Hz gateway path checks timestamps, sequence numbers, speed, load and validity. It requires a 30-sample settling period and at least three complete 50-sample windows. A recursive Bayesian filter tracks resistance and viscous friction with fixed noise assumptions. Its interval widths reflect those assumptions. Estimates stay separate from ECU settings.
 
@@ -106,6 +112,8 @@ The [acceptance report](../reports/neuro-commission.json) passes normal flow, a 
 The host test sends one reset, 32 arbitration steps and 512 generated boundary cases. All 545 responses matched the independent expectations. The [voter](../firmware/include/redundancy.hpp) can transfer to standby after two primary misses and requires three matching samples to recover from a disagreement. The [ESP32 implementation](../firmware/src/line_node.hpp) runs the voter in a FreeRTOS task. Only `commission --device PORT` opens a serial port. It expects the isolated `line_hil` test firmware at 230400 baud. The host check does not measure real-time performance, controller independence or physical failover.
 
 ### Inspect a saved CAN FD trace
+
+The monitor reports counts, largest gaps, duplicates and ambiguous sequence jumps by source. It estimates missing frames only where timing corroborates the sequence gap. An absent ECU is listed separately. Empty recordings are rejected.
 
 ```bash
 echo '[{"us":10000,"id":304,"seq":1,"bytes":16,"profile":"line-v1"},{"us":30000,"id":304,"seq":3,"bytes":16,"profile":"line-v1"}]' > build/frames.json
