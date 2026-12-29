@@ -3,11 +3,30 @@ import unittest
 import numpy as np
 
 from lab import line
-from lab.neuro.balance import audit, deviations
+from lab.neuro.balance import audit, deviations, reconcile
 from lab.pilot.onset import FIELDS, cascade, stress_test
 
 
 class Inventory(unittest.TestCase):
+    def test_post_event_score_is_censored_on_short_or_inconsistent_data(self):
+        assessment = dict(
+            available_from=120,
+            cascade=dict(horizon_min=4, minutes_to_event={"Overflow": 3}),
+        )
+        x = np.tile([20, 0, 0, 6, 0, 0, 0, 0, 1, 0], (5, 1)).astype(float)
+        self.assertEqual(
+            reconcile(x[:3], 119, assessment)["status"], "Incomplete horizon"
+        )
+        scored = reconcile(x, 119, assessment)
+        self.assertEqual(scored["timing_error_min"], 2)
+        self.assertEqual(scored["observed_spill_m3"], 0.4)
+        x[:, 3] = 0
+        self.assertEqual(reconcile(x, 119, assessment)["status"], "False alert")
+        assessment["cascade"]["minutes_to_event"] = {}
+        self.assertEqual(reconcile(x, 119, assessment)["status"], "No spill")
+        x[2, 2] = 1
+        self.assertEqual(reconcile(x, 119, assessment)["status"], "Balance mismatch")
+
     def test_stress_grid_matches_nominal_and_conserves_mass(self):
         x = [[19, 8, 4, 6, 0, 0, 0, 0, 1, 3]] * 8
         result = stress_test(x, 12)

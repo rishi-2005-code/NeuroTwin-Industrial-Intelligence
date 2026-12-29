@@ -144,6 +144,8 @@ class Captures(unittest.TestCase):
         short = review(pairs[:488])["incidents"][1]
         self.assertIsNone(short["recovered_at"])
         self.assertEqual(short["assessment"], jam["assessment"])
+        self.assertEqual(short["hindsight"]["status"], "Incomplete horizon")
+        self.assertEqual(jam["hindsight"]["status"], "Missed spill")
         self.assertNotIn("mask", full["trace"]["fields"])
         self.assertEqual(
             jam["assessment"]["comparison"]["candidates"], ["Conveyor jam"]

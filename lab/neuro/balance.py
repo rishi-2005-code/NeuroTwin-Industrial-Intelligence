@@ -68,3 +68,39 @@ def deviations(observed, reference, start):
             )
         )
     return sorted(records, key=lambda r: -r["peak_ratio"])
+
+
+def reconcile(samples, start, assessment):
+    """Score a frozen spill projection against a *separate* later observation slice."""
+    forecast = assessment.get("cascade")
+    if not forecast:
+        return None
+    cutoff = assessment["available_from"] - start
+    horizon = forecast["horizon_min"]
+    # The last measured state is the initial condition, not a future outcome.
+    segment = samples[cutoff - 1 : cutoff + horizon]
+    observed = len(segment) - 1
+    predicted = forecast["minutes_to_event"].get("Overflow")
+    result = dict(
+        minutes_observed=observed, horizon_min=horizon, predicted_min=predicted
+    )
+    if not observed:
+        return dict(**result, status="Incomplete horizon")
+    check = audit(segment, start + cutoff - 1)
+    if check["failed"]:
+        return dict(**result, status="Balance mismatch")
+    overflow = np.flatnonzero(segment[:-1, 0] + segment[1:, 3] / 60 > 20 + 1e-8)
+    actual = 1 + int(overflow[0]) if len(overflow) else None
+    if observed < horizon:
+        status = "Incomplete horizon"
+    elif actual is None:
+        status = "No spill" if predicted is None else "False alert"
+    else:
+        status = "Missed spill" if predicted is None else "Spill detected"
+    return dict(
+        **result,
+        status=status,
+        actual_min=actual,
+        observed_spill_m3=check["inferred_spill_m3"],
+        timing_error_min=predicted - actual if predicted and actual else None,
+    )

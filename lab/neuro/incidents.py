@@ -14,7 +14,7 @@ from ..pilot.onset import (
     episodes,
     stress_test,
 )
-from .balance import audit, deviations
+from .balance import audit, deviations, reconcile
 from .graph import inspect_window
 from .matches import index
 
@@ -113,6 +113,7 @@ def review(samples, source="Imported pair", include_trace=False):
     for alert in alerts:
         # Recovery information and end-of-day totals never enter inference.
         alert["assessment"] = inspect_event(alert, x, ref)
+        alert["hindsight"] = reconcile(x, start, alert["assessment"])
     result = dict(
         schema="neurotwin.incidents.v1",
         source=source,
