@@ -9,10 +9,11 @@ from lab.neuro import graph, matches
 
 TRAIN = (7281, 0, 1499)
 CALIBRATE = (7282, 1500, 2999)
-TEST = (7283, 3000, 4499)
+DEVELOPMENT = (7283, 3000, 4499)
+TEST = (8129, 3000, 4499)
 
 
-def pairs(split, count, masks=graph.MASKS):
+def scenarios(split, count, masks=graph.MASKS):
     """Disjoint disturbance seeds for fitting, calibration and assessment."""
     random_seed, low, high = split
     rng = np.random.default_rng(random_seed)
@@ -23,6 +24,11 @@ def pairs(split, count, masks=graph.MASKS):
         seed = int(rng.integers(low, high + 1))
         policy = int(rng.integers(0, 3))
         cases.extend((mask, start, 90, flow, seed, policy) for mask in masks)
+    return cases
+
+
+def pairs(split, count, masks=graph.MASKS):
+    cases = scenarios(split, count, masks)
     # Identical operating conditions across classes allow one reference per group.
     controls = [(0, *r[1:]) for r in cases[:: len(masks)]]
     reference = graph.batch(controls)[:, :16]

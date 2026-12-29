@@ -1,0 +1,235 @@
+{
+  "scope": "Synthetic. Each class shares reference conditions per trial. Known-onset scores do not measure detection.",
+  "method": "First confirmed alert in 68 affected minutes. Delays include persistence. Candidate means three readers agreed with no review flags.",
+  "limits": "Exact matched controls, deterministic sensors, continuous faults. Unknown masks have no exact training label. No field guarantees.",
+  "splits": {
+    "in_class": [
+      8129,
+      3000,
+      4499
+    ],
+    "outside": [
+      8130,
+      4500,
+      5000
+    ]
+  },
+  "known_onset": {
+    "total": {
+      "windows": 800,
+      "graph_correct": 635,
+      "radius_contains_label": 753,
+      "set_contains_label": 753,
+      "candidate_count": 1469,
+      "empty": 46,
+      "singleton": 549,
+      "singleton_correct": 548
+    },
+    "by_class": {
+      "Normal flow": {
+        "windows": 100,
+        "graph_correct": 69,
+        "radius_contains_label": 100,
+        "set_contains_label": 100,
+        "candidate_count": 242,
+        "empty": 0,
+        "singleton": 62,
+        "singleton_correct": 62
+      },
+      "Pumping loss": {
+        "windows": 100,
+        "graph_correct": 57,
+        "radius_contains_label": 91,
+        "set_contains_label": 91,
+        "candidate_count": 236,
+        "empty": 8,
+        "singleton": 47,
+        "singleton_correct": 46
+      },
+      "Cutting loss": {
+        "windows": 100,
+        "graph_correct": 81,
+        "radius_contains_label": 92,
+        "set_contains_label": 92,
+        "candidate_count": 234,
+        "empty": 8,
+        "singleton": 54,
+        "singleton_correct": 54
+      },
+      "Conveyor jam": {
+        "windows": 100,
+        "graph_correct": 64,
+        "radius_contains_label": 93,
+        "set_contains_label": 93,
+        "candidate_count": 235,
+        "empty": 7,
+        "singleton": 55,
+        "singleton_correct": 55
+      },
+      "Inlet surge": {
+        "windows": 100,
+        "graph_correct": 97,
+        "radius_contains_label": 89,
+        "set_contains_label": 89,
+        "candidate_count": 89,
+        "empty": 11,
+        "singleton": 89,
+        "singleton_correct": 89
+      },
+      "Level signal fault": {
+        "windows": 100,
+        "graph_correct": 100,
+        "radius_contains_label": 91,
+        "set_contains_label": 91,
+        "candidate_count": 91,
+        "empty": 9,
+        "singleton": 91,
+        "singleton_correct": 91
+      },
+      "Shared power loss": {
+        "windows": 100,
+        "graph_correct": 67,
+        "radius_contains_label": 97,
+        "set_contains_label": 97,
+        "candidate_count": 242,
+        "empty": 3,
+        "singleton": 51,
+        "singleton_correct": 51
+      },
+      "Quality loss": {
+        "windows": 100,
+        "graph_correct": 100,
+        "radius_contains_label": 100,
+        "set_contains_label": 100,
+        "candidate_count": 100,
+        "empty": 0,
+        "singleton": 100,
+        "singleton_correct": 100
+      }
+    }
+  },
+  "automatic": {
+    "Normal flow": {
+      "windows": 100,
+      "no_alert": 100,
+      "insufficient": 0,
+      "review": 0,
+      "candidate": 0,
+      "matching_label": 0,
+      "delay_min_sum": 0,
+      "max_delay_min": null
+    },
+    "Pumping loss": {
+      "windows": 100,
+      "no_alert": 3,
+      "insufficient": 1,
+      "review": 50,
+      "candidate": 46,
+      "matching_label": 46,
+      "delay_min_sum": 1071,
+      "max_delay_min": 66
+    },
+    "Cutting loss": {
+      "windows": 100,
+      "no_alert": 4,
+      "insufficient": 0,
+      "review": 25,
+      "candidate": 71,
+      "matching_label": 71,
+      "delay_min_sum": 1228,
+      "max_delay_min": 59
+    },
+    "Conveyor jam": {
+      "windows": 100,
+      "no_alert": 4,
+      "insufficient": 0,
+      "review": 2,
+      "candidate": 94,
+      "matching_label": 94,
+      "delay_min_sum": 1228,
+      "max_delay_min": 59
+    },
+    "Inlet surge": {
+      "windows": 100,
+      "no_alert": 0,
+      "insufficient": 0,
+      "review": 17,
+      "candidate": 83,
+      "matching_label": 83,
+      "delay_min_sum": 200,
+      "max_delay_min": 2
+    },
+    "Level signal fault": {
+      "windows": 100,
+      "no_alert": 0,
+      "insufficient": 0,
+      "review": 9,
+      "candidate": 91,
+      "matching_label": 91,
+      "delay_min_sum": 200,
+      "max_delay_min": 2
+    },
+    "Shared power loss": {
+      "windows": 100,
+      "no_alert": 2,
+      "insufficient": 1,
+      "review": 49,
+      "candidate": 48,
+      "matching_label": 48,
+      "delay_min_sum": 1041,
+      "max_delay_min": 66
+    },
+    "Quality loss": {
+      "windows": 100,
+      "no_alert": 0,
+      "insufficient": 0,
+      "review": 38,
+      "candidate": 62,
+      "matching_label": 62,
+      "delay_min_sum": 200,
+      "max_delay_min": 2
+    }
+  },
+  "outside_classes": {
+    "mask 512": {
+      "windows": 50,
+      "no_alert": 1,
+      "insufficient": 0,
+      "review": 49,
+      "candidate": 0,
+      "matching_label": 0,
+      "delay_min_sum": 613,
+      "max_delay_min": 59
+    },
+    "mask 1024": {
+      "windows": 50,
+      "no_alert": 0,
+      "insufficient": 0,
+      "review": 50,
+      "candidate": 0,
+      "matching_label": 0,
+      "delay_min_sum": 551,
+      "max_delay_min": 62
+    },
+    "mask 2064": {
+      "windows": 50,
+      "no_alert": 0,
+      "insufficient": 0,
+      "review": 50,
+      "candidate": 0,
+      "matching_label": 0,
+      "delay_min_sum": 100,
+      "max_delay_min": 2
+    },
+    "mask 96": {
+      "windows": 50,
+      "no_alert": 0,
+      "insufficient": 0,
+      "review": 50,
+      "candidate": 0,
+      "matching_label": 0,
+      "delay_min_sum": 100,
+      "max_delay_min": 2
+    }
+  }
+}

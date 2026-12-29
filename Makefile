@@ -92,3 +92,7 @@ water-review: water-cad
 	kicad-cli pcb export pos --format csv --units mm --side front -o build/water/placement.csv hardware/pump/carrier.kicad_pcb
 	openscad -o build/water/plate.stl hardware/pump/plate.scad
 	$(PYTHON) tools/water_pack.py
+
+.PHONY: incident-eval
+incident-eval: build/neuro
+	$(PYTHON) -m tools.incident_study > build/incident-evaluation.json

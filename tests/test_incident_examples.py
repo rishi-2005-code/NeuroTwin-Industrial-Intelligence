@@ -71,3 +71,20 @@ class MatchedExamples(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 matches.Index({**bank, **override})
+
+    def test_benchmark_is_accountable_for_abstentions_and_missed_alerts(self):
+        from tools.incident_study import end_to_end, evaluate
+
+        totals = evaluate(3)["total"]
+        self.assertEqual(totals["windows"], 24)
+        self.assertLessEqual(totals["singleton_correct"], totals["singleton"])
+        rows = end_to_end([0, 16, 64, 512], 4, research.TEST)
+        self.assertEqual(rows["Normal flow"]["no_alert"], 4)
+        for row in rows.values():
+            self.assertEqual(
+                sum(
+                    row[k] for k in ("no_alert", "insufficient", "review", "candidate")
+                ),
+                4,
+            )
+            self.assertLessEqual(row["matching_label"], row["candidate"])
