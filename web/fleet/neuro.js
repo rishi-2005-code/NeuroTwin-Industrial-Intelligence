@@ -156,6 +156,15 @@ function neuroPanel(r) {
  </section></div>
  <section hidden class="box" data-nt="2"><h2>Motor parameter tracking</h2>
  <p>Separate DC drive simulation · ${E(cfg.dc)} · ${r.motor.trace.length} settled windows · ${r.motor.excluded} windows excluded</p>
+ <h3>Change from the healthy baseline</h3>
+ <p>${E(r.motor.status)} · Last accepted sample ${r.motor.age_ms} ms before capture end. ${E(r.motor.comparison.rule)}</p>
+ ${table(["Estimate", "Recursive Δ", "Network Δ", "First confirmation", "Assessment"],
+    Object.entries(r.motor.comparison.parameters).map(([key, v])=> cells([
+      key === "ohm" ? "Resistance" : "Friction",
+      fmt(v.recursive_change_pct, 2) + "%", fmt(v.network_change_pct, 2) + "%",
+      v.first_confirmed_s === null ? "—" : fmt(v.first_confirmed_s, 2) + " s", E(v.status)
+    ])))}
+ <h3>Last settled values</h3>
  ${table(["Parameter", "Bayesian estimate", "Model 95% half-width", "Physics-informed network"], [cells(["Winding resistance (Ω)", fmt(r.motor.latest.ohm, 4), fmt(r.motor.latest.half_width_95[0], 5), fmt(r.motor.latest.network_ohm, 4)]), cells(["Friction (µN·m·s/rad)", fmt(1e6 * r.motor.latest.friction, 2), fmt(1e6 * r.motor.latest.half_width_95[1], 2), fmt(1e6 * r.motor.latest.network_friction, 2)])])}
  <div class="grid two">${["ohm", "friction"]
    .map(
@@ -170,6 +179,13 @@ function neuroPanel(r) {
  <section hidden class="box" data-nt="3"><h2>Redundant controller test</h2><p>${E(f.source)} · ${f.edge_cases} generated boundary cases · ${f.mismatch_count} mismatches · ${f.passed ? "Passed" : "Review required"}</p>
  <div class="nt-bus">${f.owners.map((v, i) => `<i title="Step ${i}" class="bus${v}">${["–", "P", "B"][v] || "?"}</i>`).join("")}</div><p>P = primary · B = backup · dash = output withheld. Simulation tests heartbeat loss, disagreement and simultaneous loss.</p>
  <h3>Passive CAN FD monitor</h3>${lines({ "Simulated bus load": pct(f.bus.utilization), "Frames inspected": f.bus.records, ...f.bus.counts })}
+ <h3>Heartbeat continuity by source</h3>
+ ${table(["Source", "Frames", "Flagged", "Largest gap", "Estimated missing", "Duplicates", "Ambiguous jumps"],
+    Object.entries(f.bus.sources).map(([key, v])=> cells([
+      E(key), v.frames, v.flagged, v.max_gap_us === null ? "—" : fmt(v.max_gap_us / 1000, 2)+" ms",
+      v.estimated_missing, v.duplicates, v.ambiguous_jumps
+    ])))}
+ <p>Missing frame estimates require a matching time gap and sequence jump. Repeated timestamps and large jumps need review.</p>
  <p>Timing estimates exclude bit stuffing and physical bus errors. No device is connected to this simulation.</p></section></div>`;
   const view = buildWorks($("nt-view")),
     slider = $("nt-time");

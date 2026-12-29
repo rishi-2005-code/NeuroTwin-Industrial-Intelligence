@@ -171,6 +171,14 @@ def check(browser, host, offline):
                 for panel in (1, 2, 3):
                     page.click(f'[data-panel="{panel}"]')
                     expect(page.locator(f'[data-nt="{panel}"]')).to_be_visible()
+                    if panel == 2:
+                        expect(page.locator('[data-nt="2"]')).to_contain_text(
+                            "Sustained rise"
+                        )
+                    if panel == 3:
+                        expect(page.locator('[data-nt="3"]')).to_contain_text(
+                            "Estimated missing"
+                        )
                     assert page.evaluate(
                         "document.documentElement.scrollWidth<=innerWidth"
                     )
