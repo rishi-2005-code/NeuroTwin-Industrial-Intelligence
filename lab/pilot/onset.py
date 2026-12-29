@@ -142,20 +142,33 @@ def detect(path, reference):
     return dict(onset=None, detected_at=None, first_signal=None, observed=seen)
 
 
-def cascade(rows, response_min=45):
+def cascade(rows, response_min=45, *, inlet_scale=1.0):
     """Storage balance under the last eight minutes' mean rates, including downstream blocking."""
-    x = np.asarray(rows)[-8:]
-    if x.shape != (8, 10) or not np.isfinite(x).all():
+    if type(response_min) is not int or not 0 <= response_min <= 240:
+        raise ValueError("Response time must be a whole minute within the horizon")
+    if type(inlet_scale) not in (int, float) or not 0.5 <= inlet_scale <= 1.5:
+        raise ValueError("Inlet scale must be within 50% of observed flow")
+    x = np.asarray(rows, dtype=float)[-8:]
+    if (
+        x.shape != (8, 10)
+        or not np.isfinite(x).all()
+        or np.any(x[:, :7] < 0)
+        or np.any(x[:, :3] > [20, 8, 4])
+        or np.any(x[:, 3:7] > 1000)
+    ):
         raise ValueError("Need eight valid stage measurements")
     wet, buffer, screen = x[-1, :3]
     inlet, pump, cut, out = x[:, 3:7].mean(0) / 60
+    inlet *= inlet_scale
+    initial = wet + buffer + screen
+    transferred = 0.0
     marks = {}
     spill = 0.0
     for minute in range(1, 241):
         wet += inlet
         if wet > 20 + 1e-8:
             marks.setdefault("Overflow", minute)
-            spill += wet - 20
+        spill += max(0.0, wet - 20)
         wet = min(wet, 20)
         p = min(pump, wet, 8 - buffer)
         wet -= p
@@ -163,7 +176,9 @@ def cascade(rows, response_min=45):
         c = min(cut, buffer, 4 - screen)
         buffer -= c
         screen += c
-        screen -= min(screen, out)
+        sent = min(screen, out)
+        screen -= sent
+        transferred += sent
         for stage, hit in (
             ("Screen high", screen >= 3.6),
             ("Buffer high", buffer >= 7.44),
@@ -174,9 +189,38 @@ def cascade(rows, response_min=45):
     return dict(
         minutes_to_event=marks,
         spill_m3=round(float(spill), 3),
+        end_storage_m3=[round(float(v), 4) for v in (wet, buffer, screen)],
+        throughput_m3=round(float(transferred), 4),
+        balance_error_m3=float(
+            abs(initial + 240 * inlet - spill - transferred - wet - buffer - screen)
+        ),
         horizon_min=240,
         response_margin_min=marks["Overflow"] - response_min
         if "Overflow" in marks
         else None,
         assumption="Fixed demo capacities. Recent average transfers persist subject to available storage. No recovery, safety or control decision.",
+    )
+
+
+def stress_test(rows, response_min=45):
+    """Use an equally spaced sensitivity grid, without assigning probabilities."""
+    trials = []
+    for change in range(-30, 31, 5):
+        projection = cascade(rows, response_min, inlet_scale=1 + change / 100)
+        trials.append(
+            dict(
+                inlet_change_pct=change,
+                overflow_min=projection["minutes_to_event"].get("Overflow"),
+                spill_m3=projection["spill_m3"],
+                response_margin_min=projection["response_margin_min"],
+                throughput_m3=projection["throughput_m3"],
+            )
+        )
+    times = [r["overflow_min"] for r in trials if r["overflow_min"] is not None]
+    return dict(
+        response_min=response_min,
+        earliest_min=min(times, default=None),
+        overflow_cases=len(times),
+        trials=trials,
+        scope="Four-hour sensitivity grid. No recovery assumed. Counts are not probabilities.",
     )

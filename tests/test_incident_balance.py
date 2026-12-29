@@ -4,10 +4,35 @@ import numpy as np
 
 from lab import line
 from lab.neuro.balance import audit, deviations
-from lab.pilot.onset import FIELDS
+from lab.pilot.onset import FIELDS, cascade, stress_test
 
 
 class Inventory(unittest.TestCase):
+    def test_stress_grid_matches_nominal_and_conserves_mass(self):
+        x = [[19, 8, 4, 6, 0, 0, 0, 0, 1, 3]] * 8
+        result = stress_test(x, 12)
+        self.assertEqual(result["overflow_cases"], 13)
+        nominal = result["trials"][6]
+        self.assertEqual(nominal["overflow_min"], 11)
+        self.assertEqual(nominal["response_margin_min"], -1)
+        self.assertEqual(nominal["spill_m3"], 23)
+        self.assertEqual(result["earliest_min"], 8)
+        empty = [[0] * 10] * 8
+        self.assertIsNone(stress_test(empty)["earliest_min"])
+        for trial in np.random.default_rng(16).uniform(
+            0, [20, 8, 4, 30, 28, 16, 17, 9, 1, 1], (20, 8, 10)
+        ):
+            self.assertLess(cascade(trial)["balance_error_m3"], 1e-8)
+        for kwargs in [
+            dict(response_min=True),
+            dict(response_min=-5),
+            dict(inlet_scale=float("nan")),
+        ]:
+            with self.assertRaises(ValueError):
+                cascade(x, **kwargs)
+        with self.assertRaises(ValueError):
+            cascade([[-1] * 10] * 8)
+
     def test_native_overflow_and_two_offsetting_errors(self):
         rows = line.rows(mask=16)
         x = np.array([[r[k] for k in FIELDS] for r in rows])

@@ -5,7 +5,15 @@ import json
 import numpy as np
 
 from ..line import scheduled_rows
-from ..pilot.onset import CLEAR_AFTER, FIELDS, LIMIT, RAISE_AFTER, aligned, episodes
+from ..pilot.onset import (
+    CLEAR_AFTER,
+    FIELDS,
+    LIMIT,
+    RAISE_AFTER,
+    aligned,
+    episodes,
+    stress_test,
+)
 from .balance import audit, deviations
 from .graph import inspect_window
 from .matches import index
@@ -60,6 +68,7 @@ def inspect_event(alert, x, ref):
     if issues:
         return dict(**evidence, disposition="Measurements withheld", reasons=issues)
     result = inspect_window(observed, onset)
+    result["sensitivity"] = stress_test(observed)
     if result["ambiguous"]:
         issues.append("Weak graph score")
     challenger = result["second_reader"]
