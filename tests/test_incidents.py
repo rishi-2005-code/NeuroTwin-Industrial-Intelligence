@@ -102,3 +102,46 @@ class Captures(unittest.TestCase):
         self.base.write_text(self.base.read_text().replace(",1,0\n", ",1,-1\n"))
         with self.assertRaisesRegex(ValueError, "reference level"):
             detect(self.path, self.base)
+
+    def test_paired_cli_reports_short_and_open_events(self):
+        from lab.neuro.incidents import run
+
+        self.samples(50, [0, 1, 2, *range(17, 25), 47, 48, 49])
+        args = SimpleNamespace(capture=self.path, baseline=self.base, trace=False)
+        result = run(args)
+        self.assertEqual((result["count"], result["unresolved"]), (3, 1))
+        self.assertNotIn("trace", result)
+        first, middle, last = [a["assessment"] for a in result["incidents"]]
+        for r in first, last:
+            self.assertNotIn("hypotheses", r)
+            self.assertEqual(r["disposition"], "Insufficient context")
+        self.assertEqual(middle["available_from"], 25)
+        args.baseline = None
+        with self.assertRaises(ValueError):
+            run(args)
+
+    def test_inconsistent_tanks_withhold_both_prediction_and_projection(self):
+        from lab.neuro.incidents import review
+        from lab.pilot.onset import aligned
+
+        self.samples(50, range(20, 30))
+        self.path.write_text(self.path.read_text().replace("\n24,1,", "\n24,2,"))
+        r = review(aligned(self.path, self.base))["incidents"][0]["assessment"]
+        self.assertNotIn("cascade", r)
+        self.assertNotIn("hypotheses", r)
+        self.assertEqual(r["observed"]["first_failure"], 24)
+
+    def test_full_day_does_not_backfill_evidence(self):
+        from lab.neuro.incidents import DEMO, review, synthetic
+
+        pairs = list(synthetic(DEMO))
+        full = review(pairs, include_trace=True)
+        self.assertEqual(full["balance"]["observed"]["failed"], 0)
+        self.assertEqual(len(full["trace"]["reference"]), 1440)
+        first, jam = full["incidents"][:2]
+        self.assertEqual((first["onset"], jam["onset"]), (180, 480))
+        self.assertEqual(jam["assessment"]["hypotheses"][0]["cause"], "Conveyor jam")
+        short = review(pairs[:488])["incidents"][1]
+        self.assertIsNone(short["recovered_at"])
+        self.assertEqual(short["assessment"], jam["assessment"])
+        self.assertNotIn("mask", full["trace"]["fields"])

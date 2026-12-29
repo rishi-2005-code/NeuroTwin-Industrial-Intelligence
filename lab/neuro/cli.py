@@ -47,6 +47,7 @@ def add(subs):
         "identify",
         "cypher",
         "diagnose",
+        "incidents",
         "sweep",
     ):
         q = ops.add_parser(name)
@@ -81,6 +82,21 @@ def add(subs):
             )
         if name in ("monitor", "identify"):
             q.add_argument("capture", type=Path)
+        if name == "incidents":
+            source = q.add_mutually_exclusive_group(required=True)
+            source.add_argument("capture", nargs="?", type=Path)
+            source.add_argument(
+                "--demo", action="store_true", help="Replay a multi-fault day"
+            )
+            source.add_argument("--schedule", type=Path, help="JSON fault schedule")
+            q.add_argument(
+                "--baseline", type=Path, help="Matched one-minute reference CSV"
+            )
+            q.add_argument(
+                "--trace",
+                action="store_true",
+                help="Include measured and reference samples",
+            )
         if name == "diagnose":
             q.add_argument("capture", type=Path)
             source = q.add_mutually_exclusive_group(required=True)
@@ -98,6 +114,10 @@ def add(subs):
 
 
 def execute(a):
+    if a.action == "incidents":
+        from .incidents import run
+
+        return run(a)
     if a.action == "sweep":
         return sweep()
     if a.action == "diagnose":

@@ -1,0 +1,130 @@
+"""Evidence-limited review of matched, one-minute treatment line captures."""
+
+import json
+
+import numpy as np
+
+from ..line import scheduled_rows
+from ..pilot.onset import CLEAR_AFTER, FIELDS, LIMIT, RAISE_AFTER, aligned, episodes
+from .balance import audit, deviations
+from .graph import inspect_window
+
+DEMO = dict(
+    seed=4,
+    events=[
+        dict(start=180, duration=35, mask=2048),
+        dict(start=480, duration=245, mask=16),
+    ],
+)
+
+
+def synthetic(plan):
+    if (
+        not isinstance(plan, dict)
+        or "events" not in plan
+        or set(plan) - {"inflow", "policy", "seed", "events"}
+    ):
+        raise ValueError("Expected a line schedule with events")
+    actual = scheduled_rows(**plan)
+    reference = scheduled_rows(**{**plan, "events": []})
+
+    def vector(row):
+        # Discard mask proxies, alarm states, demand and downstream labels.
+        return np.array([row[field] for field in FIELDS])
+
+    for obs, ref in zip(actual, reference, strict=True):
+        yield int(obs["minute"]), vector(obs), vector(ref)
+
+
+def inspect_event(alert, x, ref):
+    j = alert["prior_minutes"]
+    onset = alert["onset"]
+    if j < 8 or j + 8 > len(x):
+        return dict(
+            disposition="Insufficient context",
+            reasons=["Eight minutes on each side required"],
+        )
+    observed = x[j - 8 : j + 8]
+    baseline = ref[j - 8 : j + 8]
+    evidence = dict(
+        available_from=onset + 8,
+        observed=audit(observed, onset - 8),
+        reference=audit(baseline, onset - 8),
+        departures=deviations(observed[8:], baseline[8:], onset),
+    )
+    issues = []
+    for kind in ("observed", "reference"):
+        if evidence[kind]["failed"]:
+            issues.append(f"Check {kind} tank balance")
+    if issues:
+        return dict(**evidence, disposition="Measurements withheld", reasons=issues)
+    result = inspect_window(observed, onset)
+    if result["ambiguous"]:
+        issues.append("Weak graph score")
+    challenger = result["second_reader"]
+    top = result["hypotheses"][0]["cause"]
+    if challenger["hypothesis"] != top:
+        issues.append("Readers disagree")
+    if challenger["training_leaf_share"] < 0.8:
+        issues.append("Mixed decision-tree leaf")
+    if top == "Normal flow":
+        issues.append("Normal prediction during persistent departure")
+    if deviations(observed[:8], baseline[:8], onset - 8):
+        issues.append("Pre-event window already disturbed")
+    result.pop("source")
+    result.pop("available_from")
+    result["disposition"] = "Review unknown" if issues else "Inspect candidate"
+    return dict(**evidence, **result, reasons=issues)
+
+
+def review(samples, source="Imported pair", include_trace=False):
+    # Limit to one day. Only aligned() and synthetic() supply validated rows.
+    pairs = list(samples)
+    if not 2 <= len(pairs) <= 1440:
+        raise ValueError("Need 2 to 1440 aligned samples")
+    start = pairs[0][0]
+    if any(t != start + i for i, (t, _, _) in enumerate(pairs)):
+        raise ValueError("Expected contiguous minutes")
+    x = np.stack([r[1] for r in pairs])
+    ref = np.stack([r[2] for r in pairs])
+    alerts = episodes(pairs)
+    for alert in alerts:
+        # Recovery information and end-of-day totals never enter inference.
+        alert["assessment"] = inspect_event(alert, x, ref)
+    result = dict(
+        schema="neurotwin.incidents.v1",
+        source=source,
+        scope="Advisory replay of the demo line. Models trained on synthetic examples only.",
+        start=start,
+        end=pairs[-1][0],
+        minutes=len(pairs),
+        rules=dict(
+            open_after=RAISE_AFTER,
+            clear_after=CLEAR_AFTER,
+            limits=dict(zip(FIELDS, LIMIT.tolist())),
+        ),
+        balance=dict(observed=audit(x, start), reference=audit(ref, start)),
+        count=len(alerts),
+        unresolved=sum(a["recovered_at"] is None for a in alerts),
+        incidents=alerts,
+    )
+    if include_trace:
+        result["trace"] = dict(
+            fields=FIELDS, observed=x.tolist(), reference=ref.tolist()
+        )
+    return result
+
+
+def run(args):
+    if args.capture:
+        if not args.baseline:
+            raise ValueError("Pair the observation CSV with --baseline")
+        samples = aligned(args.capture, args.baseline)
+        label = "Imported pair"
+    else:
+        if args.baseline:
+            raise ValueError("--baseline needs a capture CSV")
+        plan = DEMO if args.demo else json.loads(args.schedule.read_text())
+        samples = synthetic(plan)
+        label = "Synthetic line replay"
+    return review(samples, label, args.trace)
