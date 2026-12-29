@@ -586,3 +586,7 @@ details:last-child {
     flex-wrap: wrap;
   }
 }
+#drift button {
+  margin-top: 8px;
+  font-size: 12px;
+}

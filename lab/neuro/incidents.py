@@ -17,6 +17,7 @@ from ..pilot.onset import (
     stress_test,
 )
 from .balance import audit, deviations, reconcile
+from .drift import watches
 from .flow import adaptive
 from .graph import inspect_window
 from .matches import index
@@ -141,6 +142,7 @@ def review(samples, source="Imported pair", include_trace=False):
             limits=dict(zip(FIELDS, LIMIT.tolist())),
         ),
         balance=dict(observed=audit(x, start), reference=audit(ref, start)),
+        drift=watches(x, ref, start),
         count=len(alerts),
         unresolved=sum(a["recovered_at"] is None for a in alerts),
         incidents=alerts,

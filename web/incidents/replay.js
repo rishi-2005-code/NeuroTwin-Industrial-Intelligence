@@ -487,3 +487,37 @@ get("export").onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+const drift = get("drift");
+if (report.drift.notices.length) {
+  drift.hidden = false;
+  drift.querySelector("summary").textContent =
+    "Slow changes (" + report.drift.notices.length + ")";
+  drift.append(
+    node(
+      "p",
+      "Small persistent changes can indicate a reference mismatch. Check the sensors before assigning a cause.",
+    ),
+  );
+  for (const n of report.drift.notices) {
+    const k = fields.indexOf(n.signal);
+    const b = node(
+      "button",
+      names[k] +
+        " · " +
+        time(n.confirmed_at) +
+        " · " +
+        (n.mean_delta > 0 ? "+" : "") +
+        fmt(n.mean_delta) +
+        " " +
+        units[k],
+    );
+    b.onclick = () => {
+      signal.value = n.signal;
+      zoom = false;
+      range(n.confirmed_at);
+      minute.focus({ preventScroll: true });
+      chart.scrollIntoView({ block: "center" });
+    };
+    drift.append(b);
+  }
+}
