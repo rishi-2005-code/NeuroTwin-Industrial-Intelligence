@@ -21,31 +21,46 @@ LIMIT = np.array([0.65, 0.4, 0.35, 2, 6, 7, 7, 2, 0.08, 1])
 
 
 def stream(path):
-    with path.open(newline="") as f:
-        reader = csv.DictReader(f)
-        if not set(("minute", *FIELDS)) <= set(reader.fieldnames or []):
-            raise ValueError("Missing line telemetry columns")
-        previous = None
-        for row in reader:
-            try:
-                t = float(row["minute"])
-                values = np.array([float(row[k]) for k in FIELDS])
-            except (TypeError, ValueError) as exc:
-                raise ValueError("Incomplete or nonnumeric interval") from exc
-            if not t.is_integer() or not 0 <= t < 1440:
-                raise ValueError("Expected a whole minute within the day")
-            if previous is not None and t != previous + 1:
-                raise ValueError("Non-contiguous observation time")
-            if (
-                not np.isfinite(values).all()
-                or np.any(values[:9] < 0)
-                or np.any(values[:3] > [20, 8, 4])
-                or values[8] > 1
-                or values[9] not in range(-1, 16)
-            ):
-                raise ValueError("Invalid plant signal")
-            previous = int(t)
-            yield previous, values
+    """Read named telemetry only. A duplicate column would silently shadow data."""
+    try:
+        with path.open(newline="", encoding="utf-8-sig") as f:
+            yield from _parse(csv.DictReader(f, strict=True))
+    except csv.Error as exc:
+        raise ValueError("Malformed line telemetry CSV") from exc
+
+
+def _parse(reader):
+    names = reader.fieldnames or []
+    if len(names) != len(set(names)):
+        raise ValueError("Duplicate line telemetry column")
+    if not set(("minute", *FIELDS)) <= set(names):
+        raise ValueError("Missing line telemetry columns")
+    previous = None
+    for row in reader:
+        if None in row or None in row.values():
+            raise ValueError(f"Wrong column count on line {reader.line_num}")
+        try:
+            t = float(row["minute"])
+            values = np.array([float(row[k]) for k in FIELDS])
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Incomplete or nonnumeric interval") from exc
+        if not t.is_integer() or not 0 <= t < 1440:
+            raise ValueError("Expected a whole minute within the day")
+        if previous is not None and t != previous + 1:
+            raise ValueError("Non-contiguous observation time")
+        if (
+            not np.isfinite(values).all()
+            or np.any(values[:9] < 0)
+            or np.any(values[:3] > [20, 8, 4])
+            # The demo line peaks below 103 m³/h and 11 kW. Reject
+            # unit errors and readings that would overflow the models.
+            or np.any(values[3:8] > 1000)
+            or values[8] > 1
+            or values[9] not in range(-1, 16)
+        ):
+            raise ValueError("Invalid plant signal")
+        previous = int(t)
+        yield previous, values
 
 
 def detect(path, reference):
