@@ -178,6 +178,109 @@ get("detail").onclick = () => {
 names.forEach((n, j) =>
   signal.add(new Option(n + (units[j] ? " · " + units[j] : ""), fields[j])),
 );
+function outlook(panel, event) {
+  const a = event.assessment;
+  if (!a.cascade) return;
+  const f = a.adaptive,
+    h = event.hindsight;
+  const delay = (v) => (v == null ? "None in 4 h" : v + " min");
+  const after = a.available_from;
+  const intro = node("div", null, "row");
+  intro.append(
+    node("h3", "First spill after " + time(after)),
+    node("small", "4-hour horizon"),
+  );
+  const estimates = node("div", null, "estimates");
+  const observed =
+    h.actual_min != null
+      ? delay(h.actual_min)
+      : h.status === "Balance mismatch"
+        ? "Withheld"
+        : h.status === "Incomplete horizon"
+          ? "Incomplete"
+          : delay(null);
+  estimates.append(
+    metric("Fixed inlet", delay(h.predicted_min)),
+    metric(
+      "Adaptive inlet",
+      f.accepted ? delay(event.adaptive_hindsight.predicted_min) : "Withheld",
+    ),
+    metric("Observed later", observed),
+  );
+  panel.append(intro, estimates);
+  const insight = node("p", null, "note");
+  const parts = [];
+  if (!f.accepted) parts.push(f.reason + ".");
+  if (h.status === "Missed spill")
+    parts.push("The fixed inlet forecast missed the spill.");
+  if (h.status === "False alert")
+    parts.push("The fixed inlet forecast gave a false alert.");
+  const score = event.adaptive_hindsight;
+  if (score?.timing_error_min != null) {
+    const offset = score.timing_error_min;
+    parts.push(
+      offset === 0
+        ? "The adaptive estimate matched the recorded minute."
+        : "The adaptive estimate was " +
+            Math.abs(offset) +
+            " min " +
+            (offset > 0 ? "late." : "early."),
+    );
+  }
+  if (score?.status === "False alert")
+    parts.push("The adaptive forecast gave a false alert.");
+  if (score?.status === "Missed spill")
+    parts.push("The adaptive forecast missed the spill.");
+  if (h.status === "Incomplete horizon")
+    parts.push(
+      "Only " +
+        h.minutes_observed +
+        " future minutes were recorded. The horizon is incomplete.",
+    );
+  if (h.status === "Balance mismatch")
+    parts.push("Later readings failed the inventory check.");
+  if (score?.status === "No spill" && h.status === "No spill")
+    parts.push("Both forecasts agree with the later readings.");
+  parts.push("Later readings are used only for scoring.");
+  insight.textContent = parts.join(" ");
+  panel.append(insight);
+  const box = node("details"),
+    heading = node("summary", "Test a change in inlet flow");
+  box.append(
+    heading,
+    node(
+      "p",
+      "Hold transfer rates at their recent averages and vary inlet flow for four hours. These scenarios assume no recovery.",
+    ),
+  );
+  const row = node("div", null, "shift");
+  const slider = node("input");
+  slider.type = "range";
+  slider.min = -30;
+  slider.max = 30;
+  slider.step = 5;
+  slider.value = 0;
+  slider.id = "flow";
+  slider.setAttribute("aria-label", "Inlet flow change, percent");
+  const scale = node("output");
+  scale.htmlFor.add("flow");
+  row.append(node("small", "−30%"), slider, node("small", "+30%"), scale);
+  const result = node("div", null, "estimates");
+  result.setAttribute("aria-live", "polite");
+  slider.oninput = () => {
+    const trial = a.sensitivity.trials[(Number(slider.value) + 30) / 5];
+    scale.textContent = (slider.value > 0 ? "+" : "") + slider.value + "%";
+    result.replaceChildren(
+      metric("First spill", delay(trial.overflow_min)),
+      metric("Volume lost", fmt(trial.spill_m3) + " m³"),
+      metric("Output", fmt(trial.throughput_m3) + " m³"),
+    );
+  };
+  box.append(row, result);
+  slider.oninput();
+  panel.append(box);
+}
+
 function selectIncident(e) {
   selected = e;
   Array.from(get("events").children).forEach((b, i) =>
@@ -206,6 +309,7 @@ function selectIncident(e) {
   panel.replaceChildren(top, summary);
   if (a.reasons.length)
     panel.append(node("p", a.reasons.join(" · "), "warning"));
+  outlook(panel, e);
   if (a.departures) {
     panel.append(node("h3", "Signals above tolerance"));
     for (const d of a.departures) {

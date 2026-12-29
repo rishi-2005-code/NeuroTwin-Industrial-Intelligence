@@ -466,3 +466,59 @@ aside {
     justify-content: center;
   }
 }
+.estimates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  background: #f3f7f8;
+  padding: 14px 17px;
+  border-radius: 10px;
+  margin: 10px 0;
+}
+.estimates .metric strong {
+  font-size: 18px;
+}
+.estimates .metric:nth-child(2) strong {
+  color: var(--sea);
+}
+.estimates .metric:last-child {
+  padding-left: 16px;
+  border-left: 1px solid var(--edge);
+}
+.shift {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+.shift output {
+  min-width: 54px;
+  text-align: center;
+}
+details {
+  border-block: 1px solid var(--edge);
+  margin: 16px 0;
+  padding: 12px 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--sea);
+}
+@media (max-width: 560px) {
+  .estimates {
+    gap: 8px;
+    padding: 12px 9px;
+  }
+  .estimates .metric {
+    align-content: space-between;
+    font-size: 11px;
+  }
+  .estimates .metric strong {
+    font-size: 15px;
+    line-height: 1.25;
+  }
+  .estimates .metric:last-child {
+    padding-left: 8px;
+  }
+}
