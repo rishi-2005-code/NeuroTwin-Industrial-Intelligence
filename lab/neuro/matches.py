@@ -12,6 +12,21 @@ BANK = MODEL.with_name("incident-examples.json")
 SCHEMA = "paired-residuals-v1"
 
 
+def contradictions(window):
+    """Hard contradictions to persistent, single *demo* faults in the eight samples."""
+    pump, cut, outlet, power = np.asarray(window)[8:, 4:8].max(0)
+    reasons = {}
+    if pump > 0.05:
+        reasons["Pumping loss"] = "Observed pump flow"
+    if cut > 0.05:
+        reasons["Cutting loss"] = "Observed cutter flow"
+    if outlet > 0.05:
+        reasons["Conveyor jam"] = "Observed outlet flow"
+    if max(pump, cut, outlet, power) > 0.05:
+        reasons["Shared power loss"] = "Observed driven transfer or power draw"
+    return reasons
+
+
 def signature(observed, reference):
     """Summarise signed changes in tolerance units using minutes 0 through 7 only."""
     a, b = (np.asarray(x, dtype=float) for x in (observed, reference))
@@ -54,6 +69,8 @@ class Index:
         distances, ids = self.distances(signature(observed, reference))
         order = distances.argsort(kind="stable")
         matches = []
+        excluded = contradictions(observed)
+        inside = [CAUSES[i] for i in order if distances[i] <= self.limits[i]]
         for i in order[:3]:
             example = self.examples[ids[i]]
             matches.append(
@@ -64,7 +81,9 @@ class Index:
                 )
             )
         return dict(
-            candidates=[CAUSES[i] for i in order if distances[i] <= self.limits[i]],
+            within_radius=inside,
+            ruled_out={k: excluded[k] for k in inside if k in excluded},
+            candidates=[k for k in inside if k not in excluded],
             nearest=matches,
             schema=SCHEMA,
             scope="Distances to simulated cases. Candidate limits use matched synthetic windows at known onset.",

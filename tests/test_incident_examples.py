@@ -8,6 +8,31 @@ from research import incident_examples as research
 
 
 class MatchedExamples(unittest.TestCase):
+    def test_throughput_rules_out_total_outage_but_silence_proves_nothing(self):
+        x = np.zeros((16, 10))
+        x[:8, 4:8] = 10
+        self.assertEqual(matches.contradictions(x), {})
+        x[13, 5] = 16
+        self.assertEqual(
+            set(matches.contradictions(x)), {"Shared power loss", "Cutting loss"}
+        )
+        x[13, 4:7] = 1
+        self.assertIn("Conveyor jam", matches.contradictions(x))
+        self.assertIn("Pumping loss", matches.contradictions(x))
+
+    def test_quality_without_product_requires_review(self):
+        from lab.neuro.incidents import inspect_event
+
+        case, a, b = next(
+            (c, a, b)
+            for c, a, b in research.pairs((57, 3000, 4499), 40, [2064])
+            if b[8:, 6].max() == 0
+            and graph.diagnose(a)["hypotheses"][0]["cause"] == "Quality loss"
+        )
+        result = inspect_event(dict(onset=case[1], prior_minutes=8), a, b)
+        self.assertIn("No outlet flow to corroborate quality", result["reasons"])
+        self.assertEqual(result["disposition"], "Review unknown")
+
     def test_calibration_uses_finite_sample_rank_and_separate_seeds(self):
         self.assertEqual(research.radius(range(10)), 9)
         with self.assertRaises(ValueError):

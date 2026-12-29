@@ -70,11 +70,15 @@ def inspect_event(alert, x, ref):
         issues.append("Mixed decision-tree leaf")
     if top == "Normal flow":
         issues.append("Normal prediction during persistent departure")
+    if top == "Quality loss" and observed[8:, 6].max() <= 0.05:
+        issues.append("No outlet flow to corroborate quality")
     if deviations(observed[:8], baseline[:8], onset - 8):
         issues.append("Pre-event window already disturbed")
     match = index().query(observed, baseline)
     candidates = match["candidates"]
-    if not candidates:
+    if not candidates and match.get("ruled_out"):
+        issues.append("Measured transfers contradict simulated faults")
+    elif not candidates:
         issues.append("Outside simulated examples")
     elif len(candidates) > 1:
         issues.append("Multiple plausible matches")
