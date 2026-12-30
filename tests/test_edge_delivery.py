@@ -154,3 +154,37 @@ class Buffer(unittest.TestCase):
             finally:
                 a.db.close()
                 b.db.close()
+
+    def test_transient_retry_budget_is_shared_and_rejections_stop_immediately(self):
+        from unittest.mock import Mock, patch
+
+        for t in (10, 20):
+            self.q.put("D", t, 1, point())
+
+        def deliver():
+            return self.q.send("D", "00" * 32, "https://fixture.invalid", retries=2)
+
+        ok = Mock(status=200)
+        ok.read.return_value = b"OK"
+        with (
+            patch.object(edge, "HTTPSConnection") as conn,
+            patch.object(time, "sleep") as sleep,
+        ):
+            h = conn.return_value
+            h.getresponse.side_effect = [
+                Mock(status=503),
+                TimeoutError(),
+                ok,
+                ConnectionResetError(),
+            ]
+            with self.assertRaises(ConnectionError):
+                deliver()
+            self.assertEqual(self.q._head("D")[0], 20)
+            self.assertEqual(sleep.call_count, 2)
+            self.assertEqual(h.close.call_count, 4)
+            self.assertEqual(h.request.call_args_list[0], h.request.call_args_list[2])
+            h.getresponse.side_effect = [Mock(status=403)]
+            with self.assertRaises(RuntimeError):
+                deliver()
+            self.assertEqual(sleep.call_count, 2)
+            self.assertEqual(self.q._head("D")[0], 20)

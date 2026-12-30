@@ -123,6 +123,8 @@ def add(subs):
             else:
                 q.add_argument("url")
                 q.add_argument("--ca")
+                q.add_argument("--limit", type=int, default=1000)
+                q.add_argument("--retries", type=int, choices=range(6), default=0)
 
 
 def get(name):
@@ -234,6 +236,8 @@ def execute(a):
                 get("DEVICE_SECRET"),
                 a.url,
                 ssl.create_default_context(cafile=a.ca),
+                limit=a.limit,
+                retries=a.retries,
             )
         finally:
             q.db.close()

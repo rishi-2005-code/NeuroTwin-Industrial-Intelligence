@@ -4,10 +4,11 @@ import hashlib
 import hmac
 import json
 import os
+import random
 import secrets
 import sqlite3
 import time
-from http.client import HTTPSConnection
+from http.client import HTTPSConnection, IncompleteRead
 from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives import serialization
@@ -319,13 +320,43 @@ class Spool:
                 )
             return row
 
-    def send(self, device, secret, url, context=None, limit=1000):
+    @staticmethod
+    def _post(u, device, body, secret, context):
+        h = HTTPSConnection(u.hostname, u.port or 443, timeout=10, context=context)
+        try:
+            h.request(
+                "POST",
+                u.path or "/edge",
+                body,
+                {
+                    "X-Device": device,
+                    "X-MAC": mac(secret, body),
+                    "Content-Type": "application/json",
+                },
+            )
+            r = h.getresponse()
+            if r.status in (408, 429, 500, 502, 503, 504):
+                raise ConnectionError(
+                    f"Temporary collector status {r.status}. Kept queued."
+                )
+            if r.status != 200:
+                raise RuntimeError("Gateway upload rejected. Kept queued.")
+            if r.read(512) != b"OK":
+                raise RuntimeError("Review pending device update")
+        finally:
+            h.close()
+
+    def send(self, device, secret, url, context=None, limit=1000, *, retries=0):
+        """Use a single retry budget across all records in the batch."""
+        if count(retries) > 5 or not 1 <= count(limit) <= 1000:
+            raise ValueError("Choose 1–1000 records and at most five retries")
         u = urlsplit(url)
         if (
             u.scheme != "https"
             or not u.hostname
-            or u.username
-            or u.password
+            or u.username is not None
+            or u.password is not None
+            or u.port == 0
             or u.query
             or u.fragment
         ):
@@ -337,25 +368,17 @@ class Spool:
             if not head:
                 break
             t, body = head
-            h = HTTPSConnection(u.hostname, u.port or 443, timeout=10, context=context)
-            try:
-                h.request(
-                    "POST",
-                    u.path or "/edge",
-                    body,
-                    {
-                        "X-Device": device,
-                        "X-MAC": mac(secret, body),
-                        "Content-Type": "application/json",
-                    },
-                )
-                r = h.getresponse()
-                if r.status != 200:
-                    raise RuntimeError("Gateway upload rejected. Kept queued.")
-                if r.read(512) != b"OK":
-                    raise RuntimeError("Review pending device update")
-            finally:
-                h.close()
+            attempt = 0
+            while True:
+                try:
+                    self._post(u, device, body, secret, context)
+                    break
+                except (ConnectionError, TimeoutError, IncompleteRead):
+                    if not retries:
+                        raise
+                    retries -= 1
+                    time.sleep(random.uniform(0.5, 1) * 2**attempt)
+                    attempt += 1
             with self.db:
                 sent += self.db.execute(
                     "DELETE FROM spool WHERE device=? AND t=? AND payload=?",
