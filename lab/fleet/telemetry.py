@@ -80,3 +80,40 @@ def timeline(store, asset, start, end):
     return dict(
         seconds=totals, bins=bins, latest_valid=latest, longest_gap=worst, gaps=gaps
     )
+
+
+def delivery(store, asset, start, end):
+    """Nearest-rank delays for observed, nonnegative end-to-arrival differences."""
+    # A read-only report may target a site created before arrival tracking.
+    known = store.one(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='deliveries'",
+        required=False,
+    )
+    if known:
+        query = """SELECT d.received-s.t AS lag FROM samples s
+                 LEFT JOIN deliveries d ON d.asset=s.asset AND d.t=s.t"""
+    else:
+        query = "SELECT NULL AS lag FROM samples s"
+    query += " WHERE s.asset=? AND s.t>? AND s.t<=? AND substr(s.source,1,5)='edge:'"
+    delayed = []
+    unknown = early = 0
+    for r in store.sql(query, (asset["id"], start, end)):
+        lag = r["lag"]
+        if lag is None:
+            unknown += 1
+        elif lag < 0:
+            early += 1
+        else:
+            delayed.append(lag)
+    delayed.sort()
+    n = len(delayed)
+    cadence = asset.get("expected_seconds")
+    return dict(
+        measured=n,
+        unknown=unknown,
+        clock_ahead=early,
+        late=sum(t > cadence for t in delayed) if cadence and n else None,
+        median_s=delayed[(n - 1) // 2] if n else None,
+        p95_s=delayed[(95 * n + 99) // 100 - 1] if n else None,
+        worst_s=delayed[-1] if n else None,
+    )

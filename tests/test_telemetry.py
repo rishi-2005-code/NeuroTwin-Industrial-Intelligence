@@ -93,3 +93,35 @@ class Accounting(unittest.TestCase):
         self.assertEqual(data["longest_gap"]["seconds"], 3600)
         self.assertIsNone(data["latest_valid"])
         self.assertTrue(all(b["missing"] == 150 for b in data["bins"]))
+
+    def test_delivery_percentiles_separate_missing_receipts_and_clock_leads(self):
+        from lab.fleet.telemetry import delivery
+
+        for i in range(22):
+            t = 100 + 10 * i
+            self.record(t)
+            if i != 21:
+                with self.s.db:
+                    self.s.sql(
+                        "INSERT INTO deliveries VALUES(?,?,?)",
+                        ("A", t, t + (i + 1 if i < 20 else -2)),
+                    )
+        self.record(320, source="operator")
+        result = delivery(self.s, self.meta, 90, 330)
+        self.assertEqual(
+            result,
+            dict(
+                measured=20,
+                unknown=1,
+                clock_ahead=1,
+                late=10,
+                median_s=10,
+                p95_s=19,
+                worst_s=20,
+            ),
+        )
+        self.s.sql("DROP TABLE deliveries")
+        legacy = delivery(self.s, self.meta, 90, 330)
+        self.assertEqual(legacy["unknown"], 22)
+        self.assertIsNone(legacy["p95_s"])
+        self.assertIsNone(legacy["late"])
