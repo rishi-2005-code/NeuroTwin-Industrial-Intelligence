@@ -120,3 +120,37 @@ class Buffer(unittest.TestCase):
                 self.assertEqual(path.stat().st_mode & 0o077, 0)
             finally:
                 disk.db.close()
+
+    def test_writer_during_network_io_cannot_backfill_a_reserved_interval(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "q"
+            a, b = edge.Spool(path), edge.Spool(path)
+            try:
+                a.put("D", 20, 1, point())
+                a.put("D", 50, 1, point())
+
+                def write_while_sending(*args):
+                    with self.assertRaisesRegex(ValueError, "forwarding"):
+                        b.put("D", 10, 1, point())
+                    b.put("D", 30, 1, point())
+
+                with patch.object(edge, "HTTPSConnection") as conn:
+                    resp = conn.return_value.getresponse.return_value
+                    resp.status = 200
+                    resp.read.return_value = b"OK"
+                    conn.return_value.request.side_effect = write_while_sending
+                    self.assertEqual(
+                        a.send("D", "00" * 32, "https://fixture.invalid", limit=2),
+                        {"sent": 2},
+                    )
+                self.assertEqual(a._head("D")[0], 50)
+                self.assertFalse(b.put("D", 50, 1, point()))
+                with self.assertRaises(ValueError):
+                    b.put("D", 55, 1, point())
+            finally:
+                a.db.close()
+                b.db.close()

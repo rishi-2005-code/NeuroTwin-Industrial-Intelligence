@@ -245,6 +245,10 @@ class Spool:
             "CREATE TABLE IF NOT EXISTS spool(device TEXT,t INTEGER,payload BLOB,PRIMARY KEY(device,t))"
         )
 
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS forwarding(device TEXT PRIMARY KEY, through_t INTEGER NOT NULL)"
+        )
+
     def put(self, device, t, version, point):
         return bool(self.put_many(device, [dict(t=t, version=version, reading=point)]))
 
@@ -279,6 +283,11 @@ class Spool:
             if before[1] != payload:
                 raise ValueError("Conflicting queued snapshot")
             return 0
+        boundary = self.db.execute(
+            "SELECT through_t FROM forwarding WHERE device=?", (device,)
+        ).fetchone()
+        if boundary and t - boundary[0] + 1e-6 < row["reading"]["seconds"]:
+            raise ValueError("Measurement predates or overlaps a forwarding attempt")
         after = self.db.execute(
             "SELECT t,payload FROM spool WHERE device=? AND t>? ORDER BY t LIMIT 1",
             (device, t),
@@ -289,6 +298,26 @@ class Spool:
             raise ValueError("Overlapping queued measurement")
         self.db.execute("INSERT INTO spool VALUES(?,?,?)", (device, t, payload))
         return 1
+
+    def _head(self, device):
+        # A lost reply may still mean the collector committed this interval.
+        # Reserve its time before releasing the database for network I/O.
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            row = self.db.execute(
+                "SELECT t,payload FROM spool WHERE device=? ORDER BY t LIMIT 1",
+                (device,),
+            ).fetchone()
+            if row:
+                t, body = row
+                if packet(parse_json(body))["t"] != t or len(body) > 8192:
+                    raise ValueError("Queued packet does not match its record")
+                self.db.execute(
+                    """INSERT INTO forwarding VALUES(?,?) ON CONFLICT(device)
+                    DO UPDATE SET through_t=max(through_t,excluded.through_t)""",
+                    (device, t),
+                )
+            return row
 
     def send(self, device, secret, url, context=None, limit=1000):
         u = urlsplit(url)
@@ -302,10 +331,12 @@ class Spool:
         ):
             raise ValueError("Expected HTTPS collector URL")
         sent = 0
-        for t, body in self.db.execute(
-            "SELECT t,payload FROM spool WHERE device=? ORDER BY t LIMIT ?",
-            (code(device), count(limit)),
-        ).fetchall():
+        code(device)
+        for _ in range(count(limit)):
+            head = self._head(device)
+            if not head:
+                break
+            t, body = head
             h = HTTPSConnection(u.hostname, u.port or 443, timeout=10, context=context)
             try:
                 h.request(
@@ -326,6 +357,8 @@ class Spool:
             finally:
                 h.close()
             with self.db:
-                self.db.execute("DELETE FROM spool WHERE device=? AND t=?", (device, t))
-            sent += 1
+                sent += self.db.execute(
+                    "DELETE FROM spool WHERE device=? AND t=? AND payload=?",
+                    (device, t, body),
+                ).rowcount
         return dict(sent=sent)
