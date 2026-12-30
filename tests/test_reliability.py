@@ -117,6 +117,29 @@ class Reliability(unittest.TestCase):
                 ),
             )
 
+    def test_automatic_baseline_waits_for_a_continuous_source(self):
+        s = self.s
+        s.call(
+            "register",
+            dict(id="B", site="West", family="P4", name="Bench", expected_seconds=10),
+        )
+        x = dict(seconds=10, rpm=1470, amps=4, temp_c=43, vibration_mg=12, kw=2)
+
+        def sample(offset, source="edge:meter"):
+            with s.db:
+                s.add("B", self.t + offset, x, source)
+
+        for offset in (0, 10, 20, 30, 40, 80):
+            sample(offset)
+        sample(90, "operator")
+        for offset in (100, 110, 120, 130, 140):
+            sample(offset)
+        self.assertFalse(s.many("SELECT id FROM models WHERE asset='B'"))
+        sample(150)
+        self.assertEqual(
+            s.one("SELECT state FROM models WHERE asset='B'")["state"], "candidate"
+        )
+
     def test_drift(self):
         for _ in range(12):
             self.put(13.8)

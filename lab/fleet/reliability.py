@@ -84,6 +84,20 @@ def transfer(s, key, x, band):
     return None
 
 
+def continuous(group, cadence):
+    """Automatic adaptation needs a coherent window from one measurement source."""
+    if not group or any(
+        r["source"] != group[0]["source"] or r["x"]["flags"] for r in group
+    ):
+        return False
+    if cadence and any(r["x"]["seconds"] > cadence for r in group):
+        return False
+    return all(
+        b["t"] - a["t"] <= 1.5 * (cadence or b["x"]["seconds"])
+        for a, b in zip(group, group[1:])
+    )
+
+
 def drift(rows, baseline):
     if not baseline:
         return None

@@ -347,11 +347,15 @@ class Store:
             # Only prepare a candidate. An engineer must review and activate it.
             size = 6 if result["state"] == "Learning" else 30
             group = self.recent(key, size)
-            if len(group) == size and all(
-                r["result"]["mode"] == band
-                and r["result"]["state"] == result["state"]
-                and r["result"].get("version") == result["version"]
-                for r in group
+            if (
+                len(group) == size
+                and reliability.continuous(group, a.get("expected_seconds"))
+                and all(
+                    r["result"]["mode"] == band
+                    and r["result"]["state"] == result["state"]
+                    and r["result"].get("version") == result["version"]
+                    for r in group
+                )
             ):
                 candidate = self.propose(key, model=ai.fit([r["x"] for r in group]))
                 self.log(
