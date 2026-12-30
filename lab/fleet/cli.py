@@ -66,6 +66,17 @@ def add(subs):
         type=Path,
         help="Read the site-specific key from a protected credential file",
     )
+    q = cmd.add_parser(
+        "telemetry", help="Read a site telemetry snapshot without changing the database"
+    )
+    q.add_argument("--site", default="")
+    q.add_argument("--hours", type=int, choices=(1, 6, 12, 24), default=6)
+    q.add_argument("--end", type=int, help="UTC epoch second at window end")
+    q.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit 2 on missing evidence or quality issues",
+    )
     q = cmd.add_parser("report")
     q.add_argument("out", type=Path)
     q.add_argument("--site", default="")
@@ -213,6 +224,10 @@ def execute(a):
         from .power import meter
 
         return meter(a.path, a.mains)
+    if task == "telemetry":
+        from .telemetry import site_report
+
+        return site_report(a.db, a.site, a.hours, a.end)
     if task == "queue-status":
         return edge.queue_status(a.queue, a.device)
     if task == "restore":
@@ -384,7 +399,13 @@ def execute(a):
 
 def run(a):
     try:
-        print(json.dumps(execute(a), allow_nan=False, indent=2))
+        result = execute(a)
+        print(json.dumps(result, allow_nan=False, indent=2))
+        if a.task == "telemetry" and a.strict:
+            from .telemetry import needs_review
+
+            if needs_review(result):
+                raise SystemExit(2)
     except KeyboardInterrupt:
         return
     except (sqlite3.Error, TypeError, KeyError) as exc:

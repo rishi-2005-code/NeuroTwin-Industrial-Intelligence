@@ -166,3 +166,36 @@ class Accounting(unittest.TestCase):
         self.assertEqual(r["issues"], ["Delivery lag"])
         self.assertAlmostEqual(r["budget_s"], 0.2)
         self.assertIn("Stale", assess(self.s, self.meta, 100, 151)["issues"])
+
+    def test_host_snapshot_honors_tenant_and_keeps_database_unchanged(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        from lab.fleet.telemetry import needs_review, site_report
+
+        with TemporaryDirectory() as tmp, patch.dict("os.environ", NT_TENANT="plant"):
+            path = Path(tmp) / "fleet?.db"
+            with self.assertRaises(FileNotFoundError):
+                site_report(path)
+            db = Store(path)
+            try:
+                for n in range(54):
+                    db.call(
+                        "register",
+                        dict(id=f"M{n:02}", site="West", family="F", name="motor"),
+                    )
+            finally:
+                db.db.close()
+            before = path.read_bytes()
+            snapshot = site_report(path, "West")
+            self.assertEqual(len(snapshot["assets"]), 54)
+            self.assertIsNone(snapshot["next_after"])
+            self.assertTrue(needs_review(snapshot))
+            self.assertTrue(needs_review(site_report(path, "East")))
+            with (
+                patch.dict("os.environ", NT_TENANT="other"),
+                self.assertRaises(ValueError),
+            ):
+                site_report(path)
+            self.assertEqual(path.read_bytes(), before)

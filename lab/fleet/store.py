@@ -140,17 +140,38 @@ ACCESS = {
 }
 
 
-class Store:
+class Queries:
+    """Database access shared with host tools that open a read-only snapshot."""
+
+    def __init__(self, db, demo):
+        self.db = db
+        self.demo = demo
+
+    def sql(self, q, args=()):
+        return self.db.execute(q, args)
+
+    def many(self, q, args=()):
+        return [dict(r) for r in self.sql(q, args)]
+
+    def one(self, q, args=(), required=True):
+        r = self.sql(q, args).fetchone()
+        if required and r is None:
+            raise ValueError("Record not found")
+        return dict(r) if r else None
+
+
+class Store(Queries):
     def __init__(self, path=":memory:", demo=False):
         if str(path) != ":memory:":
             path = Path(path)
             path.parent.mkdir(parents=True, exist_ok=True)
             if not path.exists():
                 path.touch(mode=0o600)
-        self.db = sqlite3.connect(path, check_same_thread=False, timeout=10)
+        super().__init__(
+            sqlite3.connect(path, check_same_thread=False, timeout=10), demo
+        )
         self.db.row_factory = sqlite3.Row
         self.lock = threading.RLock()
-        self.demo = demo
         from ..pilot.ledger import SCHEMA as PROOFS
         from ..water.service import SCHEMA as WATER
         from ..works.service import SCHEMA as ENGINEERING
@@ -169,18 +190,6 @@ class Store:
             from ..pilot.tenants import bind
 
             bind(self)
-
-    def sql(self, q, args=()):
-        return self.db.execute(q, args)
-
-    def many(self, q, args=()):
-        return [dict(r) for r in self.sql(q, args)]
-
-    def one(self, q, args=(), required=True):
-        r = self.sql(q, args).fetchone()
-        if required and r is None:
-            raise ValueError("Record not found")
-        return dict(r) if r else None
 
     def log(self, who, op, asset="", detail=None):
         last = self.one(

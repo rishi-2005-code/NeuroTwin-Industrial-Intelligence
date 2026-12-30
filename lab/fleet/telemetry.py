@@ -200,3 +200,40 @@ def report(store, params, *, now=None):
         assets=assets,
         next_after=assets[-1]["id"] if len(rows) > limit else None,
     )
+
+
+def site_report(path, site="", hours=6, end=None):
+    """One read transaction for the entire export, with no schema bootstrapping."""
+    import sqlite3
+    from contextlib import closing
+    from pathlib import Path
+
+    from ..pilot.tenants import identity
+    from .store import Queries
+
+    uri = Path(path).resolve(strict=True).as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        cfg = dict(
+            db.execute(
+                "SELECT name,value FROM config WHERE name IN ('origin','tenant')"
+            )
+        )
+        if cfg.get("origin") != "site" or cfg.get("tenant") != identity().get("tenant"):
+            raise ValueError("Expected this tenant's site database")
+        view = Queries(db, False)
+        params = dict(site=site, hours=hours, limit=50)
+        if end is not None:
+            params["end"] = end
+        out = report(view, params)
+        while out["next_after"]:
+            params.update(after=out["next_after"], end=out["end"])
+            page = report(view, params)
+            out["assets"].extend(page["assets"])
+            out["next_after"] = page["next_after"]
+        return out
+
+
+def needs_review(result):
+    return not result["assets"] or any(a["issues"] for a in result["assets"])
