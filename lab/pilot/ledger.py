@@ -369,7 +369,7 @@ def review(s, k):
         )
 
     check(
-        "Valid intervals",
+        "Valid measurement time",
         metrics["valid_coverage_pct"] if eligible else None,
         "≥99%",
         lambda x: x >= 99,

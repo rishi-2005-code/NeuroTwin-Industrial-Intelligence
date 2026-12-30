@@ -14,6 +14,7 @@ from ..assistant import cards, summarize
 from ..data import ROOT
 from .analysis import number
 from .store import code, dump, note
+from .telemetry import durations, intervals
 
 PROVIDERS = ("maximo", "sap", "dynamics", "oracle", "erpnext")
 
@@ -356,21 +357,15 @@ def pilot(s, p, end=None):
         cadence = asset.get("expected_seconds")
         if not cadence:
             continue
-        intervals = {
-            int((r["t"] - start - 1) // cadence)
-            for r in s.sql(
-                "SELECT t FROM samples WHERE asset=? AND t>? AND t<=? AND json_extract(point,'$.flags')=0",
-                (asset["id"], start, end),
-            )
-        }
-        total += min(1, len(intervals) * cadence / (span * 86400))
+        valid = durations(intervals(s, asset, start, end))["valid"]
+        total += valid / (span * 86400)
         tracked += 1
     benefit = p.get("verified_benefit_inr")
     cost = p.get("total_cost_inr")
     return dict(
         assets=n,
         window_days=span,
-        valid_coverage_pct=round(100 * total / tracked, 3) if tracked else None,
+        valid_coverage_pct=100 * total / tracked if tracked else None,
         assets_with_cadence=tracked,
         reviewed=len(reviewed),
         confirmed=hits,

@@ -477,7 +477,7 @@ function pilot(v, devices, audit, network) {
   $("body").innerHTML =
     `<div class="grid two"><section class="box"><h2>Pilot scorecard · all sites</h2>
  <p>Last ${v.window_days} days. Review findings and supply independent missed-event and cost data.</p>
- ${lines({ "Assets with expected cadence": v.assets_with_cadence, "Valid interval coverage": fmt(v.valid_coverage_pct, 2) + "%", "Reviewed findings": v.reviewed, "Unreviewed findings": v.unreviewed, "Verified recoveries": v.recovered, "Failed recovery checks": v.repeat_checks, "False reports / asset-month": fmt(v.false_per_asset_month, 2), "Detection recall": pct(v.recall), "Verified return": fmt(v.roi_pct) + "%" })}
+ ${lines({ "Assets with expected cadence": v.assets_with_cadence, "Valid measurement time": v.valid_coverage_pct == null ? "—" : fmt(v.valid_coverage_pct, 3) + "%", "Reviewed findings": v.reviewed, "Unreviewed findings": v.unreviewed, "Verified recoveries": v.recovered, "Failed recovery checks": v.repeat_checks, "False reports / asset-month": fmt(v.false_per_asset_month, 2), "Detection recall": pct(v.recall), "Verified return": fmt(v.roi_pct) + "%" })}
  ${offline ? "" : `<form id="roi">${field("days", "Evaluation days", "number", 30)}${field("missed", "Confirmed missed events", "number")}${field("verified_benefit_inr", "Verified benefit (₹)", "number")}${field("total_cost_inr", "Total cost (₹)", "number")}<button>Evaluate</button></form>`}
  <p>Inputs are temporary. ROI excludes unverified avoided losses.</p></section>
  ${

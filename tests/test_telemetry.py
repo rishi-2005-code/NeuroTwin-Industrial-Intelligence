@@ -57,3 +57,15 @@ class Accounting(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             list(intervals(self.s, self.meta, 11, 11))
+
+    def test_short_and_unqualified_samples_never_earn_full_cadence_credit(self):
+        from lab.fleet.services import pilot
+
+        self.record(99970, 0.5)
+        self.record(99980, 10, source="operator")
+        self.record(99990, 10, flags=1)
+        self.record(100000, 10)
+        self.record(100010, 10)
+        result = pilot(self.s, dict(days=1), end=100000)
+        self.assertAlmostEqual(result["valid_coverage_pct"], 100 * 10.5 / 86400)
+        self.assertEqual(result["assets_with_cadence"], 1)
