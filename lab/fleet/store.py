@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS config(name TEXT PRIMARY KEY,value TEXT);
 INSERT OR IGNORE INTO config(name,value) VALUES('installation',lower(hex(randomblob(16))));
 """
 READ = {
+    "telemetry",
     "fleet",
     "passport",
     "scenario",
@@ -730,6 +731,10 @@ class Store:
         from ..water.service import OPS
         from ..water.service import handle as water
 
+        if op == "telemetry":
+            from .telemetry import report
+
+            return report(self, p)
         if op in OPS:
             return water(self, op, p, actor)
         k = p.get("asset")

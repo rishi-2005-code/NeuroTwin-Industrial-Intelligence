@@ -1,7 +1,11 @@
 """Retrospective telemetry accounting, separate from machine condition."""
 
+import json
+import time
 from collections import Counter
 from typing import NamedTuple
+
+from .store import code
 
 
 class Interval(NamedTuple):
@@ -116,4 +120,83 @@ def delivery(store, asset, start, end):
         median_s=delayed[(n - 1) // 2] if n else None,
         p95_s=delayed[(95 * n + 99) // 100 - 1] if n else None,
         worst_s=delayed[-1] if n else None,
+    )
+
+
+TARGET = 0.99
+
+
+def assess(store, asset, start, end):
+    data = timeline(store, asset, start, end)
+    lag = delivery(store, asset, start, end)
+    cadence = asset.get("expected_seconds")
+    latest = data["latest_valid"]
+    age = end - latest if latest is not None else None
+    coverage = data["seconds"]["valid"] / (end - start) if cadence else None
+    budget = (coverage - TARGET) * (end - start) if cadence else None
+    issues = []
+    if not cadence:
+        issues.append("No cadence")
+    elif age is None:
+        issues.append("No valid data")
+    elif age > 3 * cadence:
+        issues.append("Stale")
+    if coverage is not None and coverage < TARGET:
+        issues.append("Coverage")
+    if lag["clock_ahead"]:
+        issues.append("Clock lead")
+    if lag["late"] and lag["p95_s"] > cadence:
+        issues.append("Delivery lag")
+    if lag["unknown"]:
+        issues.append("Missing receipts")
+    return dict(
+        id=asset["id"],
+        site=asset["site"],
+        line=asset["line"],
+        cadence_s=cadence,
+        age_s=age,
+        coverage=coverage,
+        budget_s=budget,
+        issues=issues,
+        delivery=lag,
+        **data,
+    )
+
+
+def report(store, params, *, now=None):
+    """Return a bounded, stable page in ID order. Site is a display filter."""
+    if params.keys() - {"site", "hours", "after", "limit", "end"}:
+        raise ValueError("Unexpected telemetry option")
+    now = int(time.time()) if now is None else now
+    end = params.get("end", now)
+    hours = params.get("hours", 6)
+    limit = params.get("limit", 25)
+    if type(hours) is not int or hours not in (1, 6, 12, 24):
+        raise ValueError("Choose a 1, 6, 12 or 24 hour window")
+    if type(end) is not int or not hours * 3600 <= end <= now:
+        raise ValueError("Choose a past UTC end time")
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("Choose 1 to 50 assets per page")
+    site = params.get("site", "")
+    if site != "":
+        code(site)
+    after = params.get("after", "")
+    if after != "":
+        code(after)
+    rows = store.many(
+        """SELECT meta FROM assets WHERE id>? AND
+               (?='' OR json_extract(meta,'$.site')=?) ORDER BY id LIMIT ?""",
+        (after, site, site, limit + 1),
+    )
+    start = end - hours * 3600
+    assets = [assess(store, json.loads(r["meta"]), start, end) for r in rows[:limit]]
+    return dict(
+        schema="neurotwin.telemetry.v1",
+        synthetic=store.demo,
+        start=start,
+        end=end,
+        site=site,
+        target=TARGET,
+        assets=assets,
+        next_after=assets[-1]["id"] if len(rows) > limit else None,
     )

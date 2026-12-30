@@ -125,3 +125,44 @@ class Accounting(unittest.TestCase):
         self.assertEqual(legacy["unknown"], 22)
         self.assertIsNone(legacy["p95_s"])
         self.assertIsNone(legacy["late"])
+
+    def test_viewer_page_is_read_only_site_scoped_and_repeatable(self):
+        for key, site in (("B", "South"), ("C", "North")):
+            self.s.call("register", dict(id=key, name="Bench", family="F", site=site))
+        writes = self.s.db.total_changes
+        params = dict(site="North", hours=1, end=10000, limit=1)
+        first = self.s.call("telemetry", params, role="viewer")
+        self.assertEqual(first["next_after"], "A")
+        a = first["assets"][0]
+        self.assertEqual(a["issues"], ["No valid data", "Coverage"])
+        self.assertEqual(a["budget_s"], -3564)
+        second = self.s.call("telemetry", dict(params, after="A"), role="technician")
+        self.assertIsNone(second["next_after"])
+        c = second["assets"][0]
+        self.assertEqual(
+            (c["id"], c["issues"], c["coverage"]), ("C", ["No cadence"], None)
+        )
+        self.assertEqual(self.s.db.total_changes, writes)
+        for bad in [
+            dict(hours=True),
+            dict(limit=51),
+            dict(end=2**62),
+            dict(site=None),
+            dict(target=0),
+        ]:
+            with self.assertRaises(ValueError):
+                self.s.call("telemetry", bad, role="viewer")
+        with self.assertRaises(PermissionError):
+            self.s.call("telemetry", params, role="unknown")
+
+    def test_lag_can_fail_even_with_complete_measurement_coverage(self):
+        from lab.fleet.telemetry import assess
+
+        self.record(110)
+        self.record(120)
+        with self.s.db:
+            self.s.sql("INSERT INTO deliveries VALUES('A',110,215),('A',120,217)")
+        r = assess(self.s, self.meta, 100, 120)
+        self.assertEqual(r["issues"], ["Delivery lag"])
+        self.assertAlmostEqual(r["budget_s"], 0.2)
+        self.assertIn("Stale", assess(self.s, self.meta, 100, 151)["issues"])
