@@ -176,7 +176,18 @@ def receive(s, device, signature, body):
 class Spool:
     """Local disk store-and-forward for a recorder gateway. Never overwrite unacknowledged data."""
 
-    def __init__(self, path):
+    def __init__(self, path, *, max_pending=None):
+        # A deployment limit is optional for compatibility with existing queues.
+        if max_pending is None and "FLEET_QUEUE_MAX_ROWS" in os.environ:
+            max_pending = int(os.environ["FLEET_QUEUE_MAX_ROWS"])
+        if max_pending is not None and not count(max_pending):
+            raise ValueError("Expected a positive queue limit")
+        self.max_pending = max_pending
+        if str(path) != ":memory:":
+            from pathlib import Path
+
+            if not Path(path).exists():
+                Path(path).touch(mode=0o600, exist_ok=True)
         self.db = sqlite3.connect(path)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
@@ -194,7 +205,16 @@ class Spool:
             raise ValueError("Supply 1 to 10,000 interval records per batch")
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            return sum(self._insert(device, packet(row)) for row in rows)
+            added = sum(self._insert(device, packet(row)) for row in rows)
+            if added and self.max_pending is not None:
+                pending = self.db.execute(
+                    "SELECT count(*) FROM spool WHERE device=?", (device,)
+                ).fetchone()[0]
+                if pending > self.max_pending:
+                    raise RuntimeError(
+                        "Device queue full. Preserve the input and drain pending records first."
+                    )
+            return added
 
     def _insert(self, device, row):
         t = row["t"]

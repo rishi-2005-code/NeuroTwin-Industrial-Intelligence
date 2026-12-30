@@ -71,3 +71,22 @@ class Buffer(unittest.TestCase):
             )
         self.assertEqual(self.q.put_many("D", [row(30), row(40)]), 1)
         self.assertTrue(self.q.put("E", 25, 1, point()))
+
+    def test_per_device_backpressure_preserves_retries_and_originals(self):
+        from unittest.mock import patch
+
+        with patch.dict("os.environ", FLEET_QUEUE_MAX_ROWS="2"):
+            q = edge.Spool(":memory:")
+        self.addCleanup(q.db.close)
+        q.put("D", 10, 1, point())
+        with self.assertRaisesRegex(RuntimeError, "queue full"):
+            q.put_many("D", [dict(t=t, reading=point(), version=1) for t in (20, 30)])
+        self.assertTrue(q.put("D", 20, 1, point()))
+        self.assertFalse(q.put("D", 10, 1, point()))
+        self.assertTrue(q.put("E", 10, 1, point()))
+        self.assertEqual(
+            list(q.db.execute("SELECT t FROM spool WHERE device='D' ORDER BY t")),
+            [(10,), (20,)],
+        )
+        with self.assertRaises(ValueError):
+            edge.Spool(":memory:", max_pending=False)
