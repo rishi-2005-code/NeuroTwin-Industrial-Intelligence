@@ -1,0 +1,53 @@
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from lab.fleet import security
+from lab.fleet.store import Store
+
+PASSWORD = "synthetic fixture only"
+
+
+class Recovery(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.site = Store(self.root / "source.sqlite")
+        self.addCleanup(self.site.db.close)
+        self.site.sql("PRAGMA journal_mode=WAL")
+        self.site.call("register", dict(id="P", name="Pump", site="X", family="Test"))
+        self.dest = self.root / "restored.sqlite"
+        self.archive = self.root / "snap" / "site.enc"
+
+    def test_wal_snapshot_round_trip_does_not_modify_live_journal_mode(self):
+        report = security.backup(self.site, self.archive, PASSWORD)
+        self.assertEqual(self.site.sql("PRAGMA journal_mode").fetchone()[0], "wal")
+        self.assertEqual(report["journal_head"], self.site.audit()["head"])
+        self.assertEqual(self.archive.stat().st_mode & 0o077, 0)
+        security.restore(self.archive, self.dest, PASSWORD)
+        copy = Store(self.dest)
+        self.addCleanup(copy.db.close)
+        self.assertEqual(copy.asset("P"), self.site.asset("P"))
+        self.assertEqual(copy.audit()["entries"][0]["prev"], report["journal_head"])
+
+    def test_failed_flush_and_existing_archive_never_publish_partial_data(self):
+        with (
+            patch.object(security.os, "fsync", side_effect=OSError("full")),
+            self.assertRaises(OSError),
+        ):
+            security.backup(self.site, self.archive, PASSWORD)
+        self.assertEqual(list(self.archive.parent.iterdir()), [])
+        self.archive.write_bytes(b"keep")
+        with self.assertRaises(FileExistsError):
+            security.backup(self.site, self.archive, PASSWORD)
+        self.assertEqual(self.archive.read_bytes(), b"keep")
+        self.assertEqual(list(self.archive.parent.iterdir()), [self.archive])
+
+    def test_uncommitted_writes_cannot_be_archived(self):
+        with self.site.db:
+            self.site.sql("BEGIN IMMEDIATE")
+            with self.assertRaises(ValueError):
+                security.backup(self.site, self.archive, PASSWORD)
+        self.assertFalse(self.archive.exists())

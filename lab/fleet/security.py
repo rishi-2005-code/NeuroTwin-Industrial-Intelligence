@@ -104,15 +104,49 @@ def logout(s, token):
         s.sql("DELETE FROM sessions WHERE token=?", (token_key(token),))
 
 
+def _publish(dest, data):
+    """Flush privately, then install a complete file without replacing an existing path."""
+    from tempfile import NamedTemporaryFile
+
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=dest.parent, prefix=".neurotwin-", delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+            f.close()
+            os.link(tmp, dest)
+        finally:
+            tmp.unlink(missing_ok=True)
+    if os.name == "posix":
+        fd = os.open(dest.parent, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
 def backup(s, dest, password):
     salt, nonce = os.urandom(16), os.urandom(12)
-    with s.lock:
-        s.audit()
-        raw = s.db.serialize()
+    # Audit exactly the copy we archive, even when another process is recording.
+    copy = Store()
+    try:
+        with s.lock:
+            if s.db.in_transaction or s.demo:
+                raise ValueError("Back up a committed site database")
+            s.db.backup(copy.db)
+        head = copy.audit()["head"]
+        # SQLite cannot deserialize a WAL-mode image directly into memory.
+        # Rebuild the snapshot in memory without changing the live journal mode.
+        copy.sql("VACUUM")
+        raw = copy.db.serialize()
+    finally:
+        copy.db.close()
     blob = AESGCM(derive(password, salt)).encrypt(nonce, raw, b"ECUT1")
-    with open(os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as f:
-        f.write(b"ECUT1" + salt + nonce + blob)
-    return {"bytes": len(blob)}
+    _publish(dest, b"ECUT1" + salt + nonce + blob)
+    return {"bytes": len(blob), "journal_head": head}
 
 
 def restore(source, dest, password):
