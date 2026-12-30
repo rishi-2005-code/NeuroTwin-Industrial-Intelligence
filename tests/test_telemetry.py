@@ -1,0 +1,59 @@
+import unittest
+
+from lab.fleet.store import Store
+from lab.fleet.telemetry import durations, intervals
+
+
+class Accounting(unittest.TestCase):
+    def setUp(self):
+        self.s = Store()
+        self.addCleanup(self.s.db.close)
+        self.meta = self.s.call(
+            "register",
+            dict(id="A", family="F", site="North", name="Line 1", expected_seconds=10),
+        )
+
+    def record(self, t, span=10, flags=0, source="edge:D"):
+        with self.s.db:
+            self.s.add(
+                "A",
+                t,
+                dict(
+                    rpm=1500,
+                    amps=4,
+                    kw=2,
+                    temp_c=40,
+                    vibration_mg=8,
+                    seconds=span,
+                    flags=flags,
+                ),
+                source,
+                str(t),
+            )
+
+    def test_clipped_segments_distinguish_silence_from_bad_measurements(self):
+        for t in (100, 110, 120):
+            self.record(t)
+        self.record(135, 5, flags=2)
+        self.record(151, 15)
+        self.record(160, 8, source="operator")
+        self.record(190)
+        rows = list(intervals(self.s, self.meta, 105, 170))
+        self.assertEqual(
+            durations(rows),
+            dict(valid=15, flagged=5, cadence=15, other_source=8, missing=22),
+        )
+        self.assertEqual(sum(durations(rows).values()), 65)
+        self.assertTrue(all(a.end == b.start for a, b in zip(rows, rows[1:])))
+
+    def test_empty_windows_and_fractional_durations(self):
+        self.assertEqual(
+            durations(intervals(self.s, self.meta, 100, 201)), dict(missing=101)
+        )
+        self.record(121, 0.25)
+        self.assertEqual(
+            durations(intervals(self.s, self.meta, 120, 121)),
+            dict(valid=0.25, missing=0.75),
+        )
+        with self.assertRaises(ValueError):
+            list(intervals(self.s, self.meta, 11, 11))
