@@ -50,6 +50,7 @@ def fleet_document():
                 for k in ("", "North", "South")
             },
             fleet=fleet,
+            telemetry=store.call("telemetry"),
             passports={k: store.call("passport", dict(asset=k)) for k in ids},
             tags=tags,
             audit=store.call("audit"),
@@ -82,6 +83,7 @@ def fleet_document():
         for name in (
             "line",
             "planning",
+            "telemetry",
             "works",
             "neuro",
             "industry",

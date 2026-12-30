@@ -121,6 +121,7 @@ class Routes:
             "": "text/html; charset=utf-8",
             "line.js": "text/javascript",
             "planning.js": "text/javascript",
+            "telemetry.js": "text/javascript",
             "app.js": "text/javascript",
             "style.css": "text/css",
             "scene.js": "text/javascript",

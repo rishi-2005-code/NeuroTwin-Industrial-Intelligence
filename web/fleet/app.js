@@ -43,6 +43,7 @@ let token = "",
   activeJob = 0;
 const titles = {
   overview: "Fleet overview",
+  telemetry: "Telemetry health",
   industry: "Industrial readiness",
   engineering: "Engineering studies",
   water: "Motor & pump twin",
@@ -102,6 +103,14 @@ async function api(op, params = {}) {
     if (op === "plant") return offline.plant;
     if (op === "network") return offline.network;
     if (op === "operations") return offline.plans[params.site || ""];
+    if (op === "telemetry") {
+      const snapshot = offline.telemetry;
+      const rows = snapshot.assets.filter((a) => !params.site || a.site === params.site);
+      const first = params.after ? rows.findIndex((a) => a.id === params.after) + 1 : 0;
+      const assets = rows.slice(first, first + params.limit);
+      return { ...snapshot, site: params.site, assets,
+        next_after: first + assets.length < rows.length ? assets.at(-1).id : null };
+    }
     if (op === "fleet") return offline.fleet;
     if (op === "passport") return offline.passports[params.asset];
     if (op === "pilot") return offline.pilot;
@@ -560,6 +569,11 @@ async function render(refresh = false) {
     assets = data.assets.filter((a) => !site || a.site === site);
     if (!assets.some((a) => a.id === selected))
       selected = (assets.find((a) => state(a) === "Urgent") || assets[0])?.id;
+    if (tab === "telemetry") {
+      $("add").hidden = true;
+      await telemetryPanel(id);
+      return;
+    }
     if (tab === "neuro") {
       $("headline").textContent = "VIRTUAL COMMISSIONING / SIMULATION";
       $("body").innerHTML =

@@ -1739,3 +1739,35 @@ footer {
     color: white;
   }
 }
+
+/* Shift telemetry */
+.tm { overflow-wrap: anywhere; }
+.tm-top, .tm-totals { background:#12324b; color:white; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.tm-top { justify-content:space-between; padding:22px 24px; border-radius:14px 14px 0 0; }
+.tm-top h2 { margin:5px 0; color:white; font-size:clamp(18px,2.2vw,27px); }
+.tm-top p { margin:0; color:#d1e4ee; }
+.tm-top small { color:#7defd3; }
+.tm-top select { color:var(--ink); margin-left:8px; }
+.tm-totals { border-top:1px solid #ffffff26; padding:18px 24px; border-radius:0 0 14px 14px; margin-bottom:16px; }
+.tm-totals > div { flex:1; color:#cce1ed; font-size:13px; }
+.tm-totals b { display:block; color:white; font-size:25px; line-height:1.25; }
+.tm-key { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; }
+.tm-key span::before { content:""; display:inline-block; background:var(--teal); width:9px; height:9px; margin-right:5px; border-radius:2px; }
+.tm-key span:nth-child(2)::before { background:#e9a439; }
+.tm-key span:last-child::before { background:#ccd7e1; }
+.tm-row { display:grid; grid-template-columns:1.1fr 3fr .75fr .75fr 1fr; align-items:center; gap:14px; padding:13px 0; border-top:1px solid var(--line); }
+.tm-row > div > span:not(.tm-strip), .tm-pager { display:block; color:var(--quiet); font-size:12px; }
+.tm-strip { display:grid; gap:2px; grid-template-columns:repeat(24,minmax(0,1fr)); }
+.tm-strip i { display:block; height:33px; border-radius:3px; }
+.tm-state { width:fit-content; font-weight:bold; font-size:12px; padding:5px 10px; color:#066253; background:#e2f6ef; border-radius:7px; }
+.tm-review { color:#854308; background:#fff1d8; }
+.tm .tm-pager { display:flex; border-top:1px solid var(--line); padding-top:15px; }
+@media (max-width: 780px) {
+  .tm-row { grid-template-columns:1fr 1fr 1.1fr; gap:8px; }
+  .tm-row > div:nth-child(2) { grid-row:2; grid-column:1/-1; }
+  .tm-row > div:first-child { grid-column:1/3; }
+  .tm-row .tm-state { grid-row:1; grid-column:3; justify-self:end; }
+  .tm-totals { display:grid; grid-template-columns:1fr 1fr; }
+  .tm-top, .tm-totals { padding:16px; }
+  .tm-strip i { height:23px; }
+}

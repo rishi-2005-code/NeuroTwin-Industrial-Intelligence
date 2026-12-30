@@ -1,0 +1,89 @@
+"use strict";
+
+let telemetryHours = 6;
+const telemetryTime = (t) => new Date(t * 1000).toISOString().slice(11, 16);
+const intervalLabel = (s) => {
+  if (s == null) return "—";
+  if (s >= 3600) return fmt(s / 3600, 2) + " h";
+  if (s >= 60) return fmt(s / 60, 1) + " min";
+  return fmt(s, 3) + " s";
+};
+
+function qualityStrip(a, packet) {
+  const span = (packet.end - packet.start) / 24;
+  const items = a.bins.map((b, i) => {
+    const ok = (b.valid * 100) / span;
+    const missing = (b.missing * 100) / span;
+    const label = `${telemetryTime(packet.start + i * span)} UTC · ${fmt(ok)}% valid · ${intervalLabel(b.missing)} missing`;
+    return `<i title="${label}" style="background:linear-gradient(to top,var(--teal) ${ok}%,#e9a439 ${ok}% ${100 - missing}%,#ccd7e1 ${100 - missing}%)"></i>`;
+  });
+  return `<span class="tm-strip" role="img" aria-label="Valid ${intervalLabel(a.seconds.valid)}, missing ${intervalLabel(a.seconds.missing)}, excluded ${intervalLabel(a.seconds.flagged + a.seconds.cadence + a.seconds.other_source)}">${items.join("")}</span>`;
+}
+
+async function telemetryPanel(renderId) {
+  const host = $("body");
+  const filterSite = site;
+  let cursors = [""], end, request = 0;
+  async function load() {
+    const current = ++request;
+    host.innerHTML = '<p role="status">Checking measurement coverage…</p>';
+    const params = { hours: telemetryHours, site: filterSite, limit: 12, after: cursors.at(-1) };
+    if (end) params.end = end;
+    let packet;
+    try {
+      packet = await api("telemetry", params);
+    } catch (err) {
+      if (renderId === epoch && request === current)
+        host.innerHTML = `<section role="alert" class="box">${E(err.message)} · Refresh to retry.</section>`;
+      return;
+    }
+    if (renderId !== epoch || request !== current) return;
+    end = packet.end;
+    const rows = [...packet.assets].sort((a, b) =>
+      Number(!!b.issues.length) - Number(!!a.issues.length) ||
+      (a.coverage ?? -1) - (b.coverage ?? -1));
+    const review = rows.filter((a) => a.issues.length).length;
+    const stale = rows.filter((a) => a.issues.includes("Stale") || a.issues.includes("No valid data")).length;
+    const late = rows.filter((a) => a.issues.includes("Delivery lag")).length;
+    const row = (a) => `<article class="tm-row">
+      <div><b>${E(a.id)}</b><span>${E(a.site)} / ${E(a.line)}</span></div>
+      <div>${qualityStrip(a, packet)}</div>
+      <div><b>${pct(a.coverage)}</b><span>Valid time</span></div>
+      <div><b>${intervalLabel(a.delivery.p95_s)}</b><span>P95 delay</span></div>
+      <div class="tm-state ${a.issues.length ? "tm-review" : ""}">${E(a.issues[0] || "On target")}</div>
+    </article>`;
+    host.innerHTML = `<div class="tm">
+      <div class="tm-top">
+        <div><small>${packet.synthetic ? "SYNTHETIC" : "SITE"} / UTC</small>
+          <h2>${new Date(packet.start * 1000).toISOString().slice(0,10)} · ${telemetryTime(packet.start)} – ${telemetryTime(end)}${Math.floor(end / 86400) !== Math.floor(packet.start / 86400) ? " (+1 day)" : ""}</h2>
+          <p>${rows.length} assets on page ${cursors.length} · ${pct(packet.target)} valid time target</p></div>
+        ${offline ? "<strong>6 h snapshot</strong>" : `<label>Window <select id="tm-window">${[1,6,12,24].map((h) => `<option value="${h}" ${h === telemetryHours ? "selected" : ""}>${h} h</option>`).join("")}</select></label>`}
+      </div>
+      <div class="tm-totals">
+        <div><b>${rows.length-review}</b>On target</div>
+        <div><b>${review}</b>Need review</div>
+        <div><b>${stale}</b>Stale or absent</div>
+        <div><b>${rows.some(a => a.delivery.measured) ? late : "—"}</b>High P95 delay</div>
+      </div>
+      <section class="box">
+        <div class="row"><h2>Measurement coverage</h2>
+          <div class="tm-key"><span>Valid</span><span>Excluded</span><span>Missing</span></div></div>
+        <p>Each column spans ${intervalLabel((end - packet.start) / 24)}, oldest first. A dash means no estimate. Only recorder receipts can establish delay.</p>
+        ${rows.map(row).join("") || '<p role="status">No registered equipment in this selection.</p>'}
+        <div class="row tm-pager">
+          <button id="tm-prev" ${cursors.length === 1 ? "disabled" : ""}>Previous</button>
+          <span>Page ${cursors.length}</span>
+          <button id="tm-next" ${packet.next_after ? "" : "disabled"}>Next</button>
+        </div>
+      </section></div>`;
+    if (!offline) $("tm-window").onchange = (event) => {
+      telemetryHours = Number(event.target.value);
+      cursors = [""];
+      end = undefined;
+      load();
+    };
+    $("tm-prev").onclick = () => { cursors.pop(); load(); };
+    $("tm-next").onclick = () => { cursors.push(packet.next_after); load(); };
+  }
+  await load();
+}
