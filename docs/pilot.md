@@ -86,6 +86,8 @@ python -m tools.queue_replay
 
 Choose either file or live acquisition per interval. Snapshot JSON maps each configured node string to an object such as `{"t":1780000000,"quality":"Good","value":1470}`. Supply the actual timestamp. Pair the device first and provide its secret to the protected forwarder prompt. The TLS collector accepts a seven-day queue by default. A site-approved `FLEET_QUEUE_DAYS=31` allows a 30-day backlog and one day for catch-up. Drain oldest first in batches of up to 1,000. The byte estimate excludes database overhead. Monitor free space, clock drift and write endurance.
 
+Use the [queue and recovery runbook](telemetry.md) to monitor retention, bound retries, review coverage and test a local restore with `make recovery-drill`.
+
 The [accelerated replay](../reports/queue-replay.json) exercises 43,200 synthetic intervals on local disk with a simulated transport and memory receiver. One queue reopen and six lost acknowledgements produced no missing or duplicate rows. It does not test calendar endurance, actual network outages or power interruption. The wireless recorder's in-memory queue is separate.
 
 The dry line board supervises the serial worker and voter with the ESP32 task watchdog. Wireless update trials require secure boot, rollback support and an authenticated offer matching the stored target and digest. Flagged telemetry cannot confirm an image. Check the owner-provisioned bootloader, power interruption behavior and rollback on isolated hardware. Do not use demonstrations to authorize a field update.

@@ -36,6 +36,8 @@ Run `make offline` after installation and open `build/NeuroTwin-Engineering.html
 
 ## Industrial pilot
 
+**Can you trust the last shift of data?** Open **Fleet → Telemetry** and review **M-005** in the demo. Find the three hours of flagged readings, compare them with missing time and export the page. Run `make recovery-drill` to replay a lost acknowledgement over local HTTPS and check that all 59 recorded intervals survive an encrypted backup and restore. The [operator runbook](docs/telemetry.md) covers queue diagnostics, Prometheus export, recovery and the limits of the simulation.
+
 [Field qualification, 90-day monitoring and independent meter review](docs/field.md) · [Experimental bearing lifetime comparison](reports/duration-study.json)
 
 Open **Fleet ↗ → Readiness** and select **P-001**. Inspect the pump passport, see which sensor groups agree and review the evidence needed for a site trial. The demo leaves field checks empty. Site records need source material and an independent reviewer.
