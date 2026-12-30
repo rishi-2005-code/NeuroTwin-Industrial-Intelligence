@@ -1,6 +1,42 @@
 """Exercise the interactive fleet, offline snapshot and operator approval path."""
 
+import json
+
 from playwright.sync_api import expect
+
+
+def check_telemetry(page, offline=False):
+    page.click('[data-tab="telemetry"]')
+    rows = page.locator(".tm-row")
+    expect(rows).to_have_count(12)
+    expect(rows.first.locator(".tm-strip i")).to_have_count(24)
+    suspect = rows.filter(has_text="M-005")
+    suspect.locator("summary").click()
+    expect(suspect.locator(".tm-evidence")).to_contain_text("Flagged")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    if offline:
+        expect(page.locator("#tm-window")).to_have_count(0)
+    else:
+        page.select_option("#tm-window", "24")
+        expect(page.locator(".tm-top")).to_contain_text("+1 day")
+    page.click("#tm-next")
+    expect(rows).to_have_count(6)
+    expect(page.locator("#tm-next")).to_be_disabled()
+    page.click("#tm-prev")
+    expect(rows).to_have_count(12)
+    page.select_option("#site", "North")
+    expect(rows).to_have_count(9)
+    with page.expect_download() as download:
+        page.click("#tm-export")
+    packet = json.loads(download.value.path().read_text())
+    assert packet["site"] == "North" and packet["synthetic"] and packet["page"] == 1
+    assert packet["end"] - packet["start"] == (6 if offline else 24) * 3600
+    assert len(packet["assets"]) == 9 and all(
+        a["site"] == "North" for a in packet["assets"]
+    )
+    assert not packet["next_after"]
+    page.select_option("#site", "")
+    expect(rows).to_have_count(12)
 
 
 def check(browser, host, offline):
@@ -28,6 +64,7 @@ def check(browser, host, offline):
                     "buttons => buttons.every(b => b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= innerWidth)"
                 ), width
             page.screenshot(path="build/operations-mobile.png")
+        check_telemetry(page)
         for tab in (
             "overview",
             "water",
@@ -237,6 +274,7 @@ def check(browser, host, offline):
     preview = popup.value
     expect(preview.locator("#passport")).to_contain_text("P-001")
     expect(preview.locator("#notice")).to_contain_text("snapshot")
+    check_telemetry(preview, offline=True)
     preview.click('[data-tab="industry"]')
     expect(preview.locator("#body")).to_contain_text("Commercial readiness")
     preview.click('[data-tab="line"]')
