@@ -26,6 +26,26 @@ class Collector(unittest.TestCase):
     def deliver(self, b):
         return edge.receive(self.s, "D", edge.mac(self.key, b), b)
 
+    def test_first_receipt_survives_ack_loss_and_rejected_intervals(self):
+        from unittest.mock import patch
+
+        def send(stamp):
+            return self.deliver(
+                dump(dict(t=stamp, version=1, reading=point())).encode()
+            )
+
+        with patch("time.time", return_value=self.t + 15):
+            send(self.t)
+        self.assertEqual(send(self.t), b"OK")
+        with self.assertRaises(ValueError):
+            send(self.t + 3)
+        self.assertEqual(
+            self.s.many("SELECT * FROM deliveries"),
+            [dict(asset="M", t=self.t, received=self.t + 15)],
+        )
+        self.s.call("ingest", dict(asset="M", t=self.t + 10, reading=point()))
+        self.assertEqual(self.s.one("SELECT count(*) n FROM deliveries")["n"], 1)
+
     def test_ambiguous_signed_payloads_are_rejected_before_any_write(self):
         sample = dict(t=self.t, version=1, reading=point())
         b = dump(sample).encode()

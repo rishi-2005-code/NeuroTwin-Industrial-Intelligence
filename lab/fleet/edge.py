@@ -195,7 +195,11 @@ def receive(s, device, signature, body):
                 raise PermissionError("Update unavailable")
             return r["image"]
         if t <= d["last"]:
-            if s.one("SELECT 1 FROM samples WHERE uid=?", (uid,), False):
+            if s.one(
+                "SELECT 1 FROM samples WHERE uid=? AND asset=? AND t=? AND source=?",
+                (uid, d["asset"], t, "edge:" + device),
+                False,
+            ):
                 return b"OK"
             raise ValueError("Old or conflicting sample")
         if version != d["version"]:
@@ -209,6 +213,10 @@ def receive(s, device, signature, body):
                 raise ValueError("Review firmware identity")
             s.log(device, "firmware-reported", d["asset"], version)
         s.add(d["asset"], t, p["reading"], "edge:" + device, uid)
+        s.sql(
+            "INSERT INTO deliveries(asset,t,received) VALUES(?,?,?)",
+            (d["asset"], t, now),
+        )
         s.sql(
             "UPDATE devices SET last=?,version=?,online=? WHERE id=?",
             (t, version, now, device),
