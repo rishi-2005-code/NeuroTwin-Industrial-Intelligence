@@ -102,3 +102,48 @@ class Recovery(unittest.TestCase):
         self.archive.write_bytes(before[:-5])
         with self.assertRaises(ValueError):
             security.check_backup(self.archive, PASSWORD)
+
+    def test_restoring_an_older_backup_cannot_reactivate_partner_access(self):
+        import time
+
+        from lab.water.access import feed
+
+        with patch.dict("os.environ", NT_TENANT="mill"):
+            s = Store()
+            self.addCleanup(s.db.close)
+            s.call("register", dict(id="A", site="West", family="F", name="Pump"))
+            t = int(time.time()) + 3600
+            s.call(
+                "agreement", dict(plan="Pilot", assets=1, expires=t, reference="test")
+            )
+            opts = dict(
+                client="OEM",
+                site="West",
+                assets=[dict(asset="A", external="EXT")],
+                expires=t,
+            )
+            auth = "Bearer " + s.call("oem_grant", opts)["token"]
+            security.backup(s, self.archive, PASSWORD)
+            self.assertEqual(
+                security.check_backup(self.archive, PASSWORD)["revoked_oem_grants"], 1
+            )
+            self.assertEqual(feed(s, auth)["equipment"][0]["equipment"], "EXT")
+            s.call("oem_revoke", dict(client="OEM"))
+            self.assertEqual(
+                security.restore(self.archive, self.dest, PASSWORD)[
+                    "revoked_oem_grants"
+                ],
+                1,
+            )
+            new = Store(self.dest)
+            self.addCleanup(new.db.close)
+            with self.assertRaises(PermissionError):
+                feed(new, auth)
+            self.assertTrue(new.audit()["head"])
+
+    def test_legacy_archives_without_partner_table(self):
+        self.site.sql("DROP TABLE partners")
+        security.backup(self.site, self.archive, PASSWORD)
+        self.assertEqual(
+            security.check_backup(self.archive, PASSWORD)["revoked_oem_grants"], 0
+        )

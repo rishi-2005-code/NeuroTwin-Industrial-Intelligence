@@ -183,20 +183,29 @@ def _recover(source, password, expected_head):
             src.sql("UPDATE devices SET enabled=0")
             src.sql("UPDATE releases SET state='Suspended'")
             src.sql("UPDATE outgoing SET state='Unconfirmed' WHERE state='Queued'")
-            src.log("host", "restore")
+            # Otherwise a grant revoked after backup could reappear on the restored host.
+            revoked = 0
+            if src.one(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='partners'",
+                required=False,
+            ):
+                revoked = src.sql(
+                    "UPDATE partners SET revoked=1 WHERE revoked=0"
+                ).rowcount
+            src.log("host", "restore", detail=dict(revoked_oem_grants=revoked))
         src.sql("VACUUM")
         if (
             src.sql("PRAGMA integrity_check").fetchone()[0] != "ok"
             or src.sql("PRAGMA foreign_key_check").fetchone()
         ):
             raise ValueError("Restored database failed consistency checks")
-        yield src, archived, src.audit()["head"]
+        yield src, archived, src.audit()["head"], revoked
     finally:
         src.db.close()
 
 
 def check_backup(source, password, *, expected_head=None):
-    with _recover(source, password, expected_head) as (src, archived, _):
+    with _recover(source, password, expected_head) as (src, archived, _, revoked):
         inventory = src.one("""SELECT (SELECT count(*) FROM assets) AS assets,
             (SELECT count(*) FROM samples) AS samples,
             (SELECT max(t) FROM samples) AS newest_sample,
@@ -204,6 +213,7 @@ def check_backup(source, password, *, expected_head=None):
             (SELECT count(*) FROM outgoing WHERE state='Unconfirmed') AS orders_to_reconcile""")
         return dict(
             verified=True,
+            revoked_oem_grants=revoked,
             journal_head=archived,
             anchor_checked=expected_head is not None,
             **inventory,
@@ -211,7 +221,7 @@ def check_backup(source, password, *, expected_head=None):
 
 
 def restore(source, dest, password, *, expected_head=None):
-    with _recover(source, password, expected_head) as (src, _, head):
+    with _recover(source, password, expected_head) as (src, _, head, revoked):
         # An old sidecar can replay state from another database when SQLite opens
         # the recovered file. Require an unused name, including its sidecars.
         if any(
@@ -223,5 +233,6 @@ def restore(source, dest, password, *, expected_head=None):
     return {
         "restored": str(dest),
         "journal_head": head,
-        "requires": "Re-pair devices and reconcile unsent orders",
+        "revoked_oem_grants": revoked,
+        "requires": "Re-pair devices, review OEM grants and reconcile unsent orders",
     }
