@@ -1771,3 +1771,13 @@ footer {
   .tm-top, .tm-totals { padding:16px; }
   .tm-strip i { height:23px; }
 }
+
+.tm-more { grid-column:1/-1; min-width:0; margin-top:-6px; }
+.tm-more summary { cursor:pointer; color:var(--teal); font-weight:600; font-size:13px; width:fit-content; }
+.tm-more summary:focus-visible { outline:3px solid #57b8b4; outline-offset:3px; }
+.tm-evidence { margin-top:10px; padding:16px; background:#f3f7fa; border-radius:9px; }
+.tm-evidence h3 { margin:0 0 8px; }
+.tm-evidence dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:0 18px; }
+.tm-evidence dl > div { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
+.tm-evidence dd { white-space:nowrap; margin:0; }
+@media (max-width:430px) { .tm .tm-pager { gap:6px } .tm-pager button { padding:7px; } }

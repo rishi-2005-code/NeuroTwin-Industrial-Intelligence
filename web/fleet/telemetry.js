@@ -20,6 +20,58 @@ function qualityStrip(a, packet) {
   return `<span class="tm-strip" role="img" aria-label="Valid ${intervalLabel(a.seconds.valid)}, missing ${intervalLabel(a.seconds.missing)}, excluded ${intervalLabel(a.seconds.flagged + a.seconds.cadence + a.seconds.other_source)}">${items.join("")}</span>`;
 }
 
+const telemetryAdvice = {
+  "No cadence": "Review the registered sampling interval before scoring this asset.",
+  "No valid data": "Check the paired recorder and the queue. Imports cannot establish recorder coverage.",
+  "Stale": "Check when the last valid measurement arrived and review the recorder link.",
+  "Coverage": "Compare gaps with the shift log and inspect excluded samples before retraining.",
+  "Clock lead": "Compare the recorder clock with the collector clock.",
+  "Delivery lag": "Check queue age and network delays. Late data can still cover the full shift.",
+  "Missing receipts": "Some older readings have no arrival time. Do not infer a zero delay.",
+};
+
+function telemetryDetails(a, packet) {
+  const d = a.delivery;
+  const s = a.seconds;
+  const utc = t => new Date(t * 1000).toISOString().slice(0, 19).replace("T", " ");
+  const gap = a.longest_gap;
+  const budget = a.budget_s;
+  const fields = {
+    "Expected interval": intervalLabel(a.cadence_s),
+    "Last valid age": intervalLabel(a.age_s),
+    "Valid": intervalLabel(s.valid),
+    "Missing": intervalLabel(s.missing),
+    "Flagged": intervalLabel(s.flagged),
+    "Other source": intervalLabel(s.other_source),
+    "Outside cadence": intervalLabel(s.cadence),
+    [budget < 0 ? "Over budget" : "Budget remaining"]: budget == null ? "—" : intervalLabel(Math.abs(budget)),
+    "Median delay": intervalLabel(d.median_s),
+    "Worst delay": intervalLabel(d.worst_s),
+    "Late / measured": d.measured && a.cadence_s ? `${d.late} / ${d.measured}` : "—",
+    "Clock leads / unknown receipts": d.measured + d.unknown + d.clock_ahead ? `${d.clock_ahead} / ${d.unknown}` : "—",
+  };
+  return `<details class="tm-more">
+    <summary>Review ${E(a.id)}</summary>
+    <div class="tm-evidence">
+      <h3>${a.issues.map(E).join(" · ") || "Within measurement targets"}</h3>
+      ${a.issues.map(i => `<p>${E(telemetryAdvice[i])}</p>`).join("")}
+      ${s.flagged > 0 ? "<p>Check instrument flags and channel consistency. Flagged time is excluded even when the link is up.</p>" : ""}
+      ${lines(fields)}
+      <p>${a.gaps} gaps${gap ? ` · Longest gap from ${utc(gap.start)} to ${utc(gap.end)} UTC (${intervalLabel(gap.seconds)})` : ""}</p>
+      <p>Time budget is the permitted loss at ${pct(packet.target)} coverage, less excluded and missing time. A positive balance is unused allowance for this window.</p>
+    </div></details>`;
+}
+
+function saveTelemetry(packet, pageNumber) {
+  const data = JSON.stringify({...packet, page: pageNumber}, null, 2);
+  const file = URL.createObjectURL(new Blob([data], {type: "application/json"}));
+  const link = document.createElement("a");
+  link.href = file;
+  link.download = `telemetry-${packet.synthetic ? "demo" : "site"}-${packet.end}-p${pageNumber}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(file), 1500);
+}
+
 async function telemetryPanel(renderId) {
   const host = $("body");
   const filterSite = site;
@@ -51,6 +103,7 @@ async function telemetryPanel(renderId) {
       <div><b>${pct(a.coverage)}</b><span>Valid time</span></div>
       <div><b>${intervalLabel(a.delivery.p95_s)}</b><span>P95 delay</span></div>
       <div class="tm-state ${a.issues.length ? "tm-review" : ""}">${E(a.issues[0] || "On target")}</div>
+      ${telemetryDetails(a, packet)}
     </article>`;
     host.innerHTML = `<div class="tm">
       <div class="tm-top">
@@ -72,7 +125,7 @@ async function telemetryPanel(renderId) {
         ${rows.map(row).join("") || '<p role="status">No registered equipment in this selection.</p>'}
         <div class="row tm-pager">
           <button id="tm-prev" ${cursors.length === 1 ? "disabled" : ""}>Previous</button>
-          <span>Page ${cursors.length}</span>
+          <button id="tm-export" ${rows.length ? "" : "disabled"}>Export page ${cursors.length}</button>
           <button id="tm-next" ${packet.next_after ? "" : "disabled"}>Next</button>
         </div>
       </section></div>`;
@@ -82,6 +135,7 @@ async function telemetryPanel(renderId) {
       end = undefined;
       load();
     };
+    $("tm-export").onclick = () => saveTelemetry(packet, cursors.length);
     $("tm-prev").onclick = () => { cursors.pop(); load(); };
     $("tm-next").onclick = () => { cursors.push(packet.next_after); load(); };
   }
