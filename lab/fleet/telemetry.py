@@ -237,3 +237,81 @@ def site_report(path, site="", hours=6, end=None):
 
 def needs_review(result):
     return not result["assets"] or any(a["issues"] for a in result["assets"])
+
+
+def prometheus(result):
+    """Prometheus text exposition for an existing scheduler or textfile collector."""
+    if result["synthetic"] or result["next_after"] is not None:
+        raise ValueError("Metrics require a complete site snapshot")
+    lines = []
+
+    def series(name, help_text, points):
+        name = "neurotwin_telemetry_" + name
+        lines.extend((f"# HELP {name} {help_text}", f"# TYPE {name} gauge"))
+        for labels, value in points:
+            if value is not None:
+                lines.append(f"{name}{labels} {value}")
+
+    series(
+        "window_end_seconds",
+        "Measurement window end in Unix seconds.",
+        [("", result["end"])],
+    )
+    series(
+        "window_seconds",
+        "Observation window duration.",
+        [("", result["end"] - result["start"])],
+    )
+    series(
+        "assets", "Registered assets in this selection.", [("", len(result["assets"]))]
+    )
+    series(
+        "review_required",
+        "One if the selection is empty or any machine needs review.",
+        [("", int(needs_review(result)))],
+    )
+    measures = [
+        (
+            "coverage_ratio",
+            "Fraction of time with valid measurements.",
+            lambda a: a["coverage"],
+        ),
+        (
+            "age_seconds",
+            "Age of the latest valid interval in this window.",
+            lambda a: a["age_s"],
+        ),
+        (
+            "missing_seconds",
+            "Time with no measurements.",
+            lambda a: a["seconds"]["missing"],
+        ),
+        (
+            "flagged_seconds",
+            "Time excluded due to sensor flags.",
+            lambda a: a["seconds"]["flagged"],
+        ),
+        (
+            "delivery_p95_seconds",
+            "95th percentile observed delivery delay.",
+            lambda a: a["delivery"]["p95_s"],
+        ),
+        (
+            "asset_review_required",
+            "One for a machine needing telemetry review.",
+            lambda a: int(bool(a["issues"])),
+        ),
+    ]
+    for name, description, value_of in measures:
+        series(
+            name,
+            description,
+            (
+                (
+                    '{site="' + code(a["site"]) + '",asset="' + code(a["id"]) + '"}',
+                    value_of(a),
+                )
+                for a in result["assets"]
+            ),
+        )
+    return "\n".join(lines) + "\n"

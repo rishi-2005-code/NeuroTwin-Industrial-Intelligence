@@ -71,6 +71,7 @@ def add(subs):
     )
     q.add_argument("--site", default="")
     q.add_argument("--hours", type=int, choices=(1, 6, 12, 24), default=6)
+    q.add_argument("--format", choices=("json", "prometheus"), default="json")
     q.add_argument("--end", type=int, help="UTC epoch second at window end")
     q.add_argument(
         "--strict",
@@ -400,7 +401,12 @@ def execute(a):
 def run(a):
     try:
         result = execute(a)
-        print(json.dumps(result, allow_nan=False, indent=2))
+        if a.task == "telemetry" and a.format == "prometheus":
+            from .telemetry import prometheus
+
+            print(prometheus(result), end="")
+        else:
+            print(json.dumps(result, allow_nan=False, indent=2))
         if a.task == "telemetry" and a.strict:
             from .telemetry import needs_review
 

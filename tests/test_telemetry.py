@@ -199,3 +199,21 @@ class Accounting(unittest.TestCase):
             ):
                 site_report(path)
             self.assertEqual(path.read_bytes(), before)
+
+    def test_metrics_omit_unknown_values_and_reject_partial_or_synthetic_snapshots(
+        self,
+    ):
+        from lab.fleet.telemetry import prometheus
+
+        data = self.s.call("telemetry", dict(hours=1, end=10000))
+        text = prometheus(data)
+        self.assertIn(
+            'neurotwin_telemetry_missing_seconds{site="North",asset="A"} 3600\n', text
+        )
+        self.assertIn("neurotwin_telemetry_review_required 1\n", text)
+        self.assertNotIn("delivery_p95_seconds{", text)
+        self.assertNotIn("None", text)
+        self.assertNotIn("Line 1", text)
+        for opts in (dict(synthetic=True), dict(next_after="B")):
+            with self.assertRaises(ValueError):
+                prometheus(dict(data, **opts))
