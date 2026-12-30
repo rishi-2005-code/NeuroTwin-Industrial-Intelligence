@@ -82,6 +82,37 @@ def authorize(s, device, version):
         s.log("host", "authorize", detail=[device, version])
 
 
+def parse_json(data):
+    """A repeated field could change a reading depending on the decoder."""
+
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("Repeated recorder field")
+        return obj
+
+    try:
+        return json.loads(data, object_pairs_hook=unique)
+    except RecursionError as exc:
+        raise ValueError("Recorder data nested too deeply") from exc
+
+
+def packet(p, *, allow_fetch=False):
+    from .analysis import reading
+
+    if not isinstance(p, dict) or type(p.get("t")) is not int or not 0 < p["t"] < 2**63:
+        raise ValueError("Expected a positive UTC second")
+    if set(p) == {"t", "version", "reading"}:
+        reading(p["reading"])
+    elif allow_fetch and set(p) == {"t", "version", "fetch"}:
+        if not count(p["fetch"]):
+            raise ValueError("Expected a release version")
+    else:
+        raise ValueError("Unexpected recorder fields")
+    count(p["version"])
+    return p
+
+
 def receive(s, device, signature, body):
     """Idempotent POST. The signed timestamp is the end of a non-overlapping measurement."""
     if s.demo or len(body) > 8192:
@@ -93,16 +124,11 @@ def receive(s, device, signature, body):
         )
         if not d or not hmac.compare_digest(mac(d["secret"], body), signature):
             raise PermissionError("Unknown identity")
-        p = json.loads(body)
+        p = packet(parse_json(body), allow_fetch=True)
         t = p["t"]
         now = int(time.time())
         retention = int(os.getenv("FLEET_QUEUE_DAYS", "7"))
-        if (
-            not 1 <= retention <= 31
-            or type(t) is not int
-            or now - t > retention * 86400
-            or t > now + 10
-        ):
+        if not 1 <= retention <= 31 or now - t > retention * 86400 or t > now + 10:
             raise ValueError("Clock or queue outside allowed window")
         version = count(p["version"])
         from ..water.access import guard
