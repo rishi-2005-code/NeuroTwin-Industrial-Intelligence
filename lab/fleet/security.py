@@ -4,7 +4,6 @@ import hashlib
 import hmac
 import os
 import secrets
-import sqlite3
 import time
 from pathlib import Path
 
@@ -151,7 +150,7 @@ def backup(s, dest, password):
 
 def restore(source, dest, password):
     data = Path(source).read_bytes()
-    if data[:5] != b"ECUT1":
+    if len(data) < 49 or data[:5] != b"ECUT1":
         raise ValueError("Unknown archive format")
     try:
         raw = AESGCM(derive(password, data[5:21])).decrypt(
@@ -178,16 +177,25 @@ def restore(source, dest, password):
             src.sql("UPDATE releases SET state='Suspended'")
             src.sql("UPDATE outgoing SET state='Unconfirmed' WHERE state='Queued'")
             src.log("host", "restore")
-        Path(dest).parent.mkdir(parents=True, exist_ok=True)
-        Path(dest).touch(mode=0o600, exist_ok=False)
-        db = sqlite3.connect(dest)
-        try:
-            src.db.backup(db)
-        finally:
-            db.close()
+        # An old sidecar can replay state from another database when SQLite opens
+        # the recovered file. Require an unused name, including its sidecars.
+        if any(
+            os.path.lexists(str(dest) + suffix)
+            for suffix in ("-wal", "-journal", "-shm")
+        ):
+            raise FileExistsError("Choose a recovery path without SQLite sidecars")
+        src.sql("VACUUM")
+        if (
+            src.sql("PRAGMA integrity_check").fetchone()[0] != "ok"
+            or src.sql("PRAGMA foreign_key_check").fetchone()
+        ):
+            raise ValueError("Restored database failed consistency checks")
+        head = src.audit()["head"]
+        _publish(dest, src.db.serialize())
     finally:
         src.db.close()
     return {
         "restored": str(dest),
+        "journal_head": head,
         "requires": "Re-pair devices and reconcile unsent orders",
     }

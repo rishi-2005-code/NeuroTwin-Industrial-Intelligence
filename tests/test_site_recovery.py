@@ -51,3 +51,33 @@ class Recovery(unittest.TestCase):
             with self.assertRaises(ValueError):
                 security.backup(self.site, self.archive, PASSWORD)
         self.assertFalse(self.archive.exists())
+
+    def test_restoration_stays_private_and_rejects_collisions_and_sidecars(self):
+        security.backup(self.site, self.archive, PASSWORD)
+        for suffix in ("", "-wal", "-journal", "-shm"):
+            blocker = Path(str(self.dest) + suffix)
+            blocker.write_bytes(b"keep")
+            with self.assertRaises(FileExistsError):
+                security.restore(self.archive, self.dest, PASSWORD)
+            self.assertEqual(blocker.read_bytes(), b"keep")
+            blocker.unlink()
+            self.assertFalse(self.dest.exists())
+        with (
+            patch.object(security.os, "link", side_effect=OSError("interrupted")),
+            self.assertRaises(OSError),
+        ):
+            security.restore(self.archive, self.dest, PASSWORD)
+        self.assertFalse(self.dest.exists())
+        self.assertFalse(list(self.root.glob(".neurotwin-*")))
+        result = security.restore(self.archive, self.dest, PASSWORD)
+        self.assertEqual(self.dest.stat().st_mode & 0o077, 0)
+        restored = Store(self.dest)
+        self.addCleanup(restored.db.close)
+        self.assertEqual(restored.audit()["head"], result["journal_head"])
+
+    def test_truncated_archive_never_creates_destination(self):
+        self.archive.parent.mkdir()
+        self.archive.write_bytes(b"ECUT1" + bytes(20))
+        with self.assertRaises(ValueError):
+            security.restore(self.archive, self.dest, PASSWORD)
+        self.assertFalse(self.dest.exists())
