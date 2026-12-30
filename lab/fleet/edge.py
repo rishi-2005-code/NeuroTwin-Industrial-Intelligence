@@ -185,25 +185,40 @@ class Spool:
         )
 
     def put(self, device, t, version, point):
-        from .analysis import reading
+        return bool(self.put_many(device, [dict(t=t, version=version, reading=point)]))
 
-        reading(point)
-        if type(t) is not int or t <= 0:
-            raise ValueError("UTC second required")
-        payload = dump(dict(t=t, version=count(version), reading=point)).encode()
+    def put_many(self, device, rows):
+        """Accept the entire file or nothing, including conflicts with older batches."""
+        code(device)
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 10000:
+            raise ValueError("Supply 1 to 10,000 interval records per batch")
         with self.db:
-            inserted = self.db.execute(
-                "INSERT OR IGNORE INTO spool VALUES(?,?,?)", (code(device), t, payload)
-            ).rowcount
-            if (
-                not inserted
-                and self.db.execute(
-                    "SELECT payload FROM spool WHERE device=? AND t=?", (device, t)
-                ).fetchone()[0]
-                != payload
-            ):
+            self.db.execute("BEGIN IMMEDIATE")
+            return sum(self._insert(device, packet(row)) for row in rows)
+
+    def _insert(self, device, row):
+        t = row["t"]
+        payload = dump(row).encode()
+        if len(payload) > 8192:
+            raise ValueError("Packet exceeds collector limit")
+        before = self.db.execute(
+            "SELECT t,payload FROM spool WHERE device=? AND t<=? ORDER BY t DESC LIMIT 1",
+            (device, t),
+        ).fetchone()
+        if before and before[0] == t:
+            if before[1] != payload:
                 raise ValueError("Conflicting queued snapshot")
-            return bool(inserted)
+            return 0
+        after = self.db.execute(
+            "SELECT t,payload FROM spool WHERE device=? AND t>? ORDER BY t LIMIT 1",
+            (device, t),
+        ).fetchone()
+        if (before and t - before[0] + 1e-6 < row["reading"]["seconds"]) or (
+            after and after[0] - t + 1e-6 < parse_json(after[1])["reading"]["seconds"]
+        ):
+            raise ValueError("Overlapping queued measurement")
+        self.db.execute("INSERT INTO spool VALUES(?,?,?)", (device, t, payload))
+        return 1
 
     def send(self, device, secret, url, context=None, limit=1000):
         u = urlsplit(url)

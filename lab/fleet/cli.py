@@ -213,10 +213,14 @@ def execute(a):
         q = edge.Spool(a.queue)
         try:
             if task == "spool":
-                for p in json.loads(a.file.read_text()):
-                    q.put(a.device, p["t"], p["version"], p["reading"])
+                with a.file.open("rb") as src:
+                    raw = src.read(16 * 1024**2 + 1)
+                if len(raw) > 16 * 1024**2:
+                    raise ValueError("Split imports into files up to 16 MiB")
+                inserted = q.put_many(a.device, edge.parse_json(raw))
                 return dict(
-                    queued=q.db.execute("SELECT COUNT(*) FROM spool").fetchone()[0]
+                    inserted=inserted,
+                    queued=q.db.execute("SELECT COUNT(*) FROM spool").fetchone()[0],
                 )
             return q.send(
                 a.device,

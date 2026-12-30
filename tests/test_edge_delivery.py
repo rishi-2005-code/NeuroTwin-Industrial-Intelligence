@@ -46,3 +46,28 @@ class Collector(unittest.TestCase):
                 self.deliver(raw)
         self.assertFalse(self.s.recent("M"))
         self.assertEqual(self.deliver(b), b"OK")
+
+
+class Buffer(unittest.TestCase):
+    def setUp(self):
+        self.q = edge.Spool(":memory:")
+        self.addCleanup(self.q.db.close)
+
+    def test_batch_rollback_and_neighbors(self):
+        def row(t):
+            return dict(t=t, version=1, reading=point())
+
+        self.assertEqual(self.q.put_many("D", [row(40), row(20), row(20)]), 2)
+        for bad in [
+            row(25),
+            row(35),
+            dict(row(40), version=2),
+            dict(row(100), reading={}),
+        ]:
+            with self.assertRaises(ValueError):
+                self.q.put_many("D", [row(60), bad])
+            self.assertEqual(
+                self.q.db.execute("SELECT COUNT(*) FROM spool").fetchone()[0], 2
+            )
+        self.assertEqual(self.q.put_many("D", [row(30), row(40)]), 1)
+        self.assertTrue(self.q.put("E", 25, 1, point()))
