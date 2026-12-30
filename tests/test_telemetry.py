@@ -69,3 +69,27 @@ class Accounting(unittest.TestCase):
         result = pilot(self.s, dict(days=1), end=100000)
         self.assertAlmostEqual(result["valid_coverage_pct"], 100 * 10.5 / 86400)
         self.assertEqual(result["assets_with_cadence"], 1)
+
+    def test_timeline_conserves_duration_and_exposes_worst_gap(self):
+        from lab.fleet.telemetry import timeline
+
+        self.record(110)
+        self.record(127, 8, flags=1)
+        self.record(146, 9.25)
+        data = timeline(self.s, self.meta, 101, 161)
+        self.assertEqual(data["longest_gap"], dict(start=146, end=161, seconds=15))
+        self.assertEqual(data["gaps"], 3)
+        self.assertEqual(data["latest_valid"], 146)
+        for bucket in data["bins"]:
+            self.assertAlmostEqual(sum(bucket.values()), 2.5)
+            self.assertGreaterEqual(min(bucket.values()), 0)
+        for key, seconds in data["seconds"].items():
+            self.assertAlmostEqual(sum(b[key] for b in data["bins"]), seconds)
+
+    def test_all_missing_is_one_window_long_gap(self):
+        from lab.fleet.telemetry import timeline
+
+        data = timeline(self.s, self.meta, 100, 3700)
+        self.assertEqual(data["longest_gap"]["seconds"], 3600)
+        self.assertIsNone(data["latest_valid"])
+        self.assertTrue(all(b["missing"] == 150 for b in data["bins"]))
