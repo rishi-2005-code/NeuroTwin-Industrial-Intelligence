@@ -27,6 +27,10 @@ firmware:
 clean:
 	rm -rf build
 
+.PHONY: recovery-drill
+recovery-drill:
+	$(PYTHON) -m tools.recovery_drill
+
 .PHONY: offline
 offline: build/sim build/line build/line_loop build/neuro
 	$(PYTHON) -m lab.offline
