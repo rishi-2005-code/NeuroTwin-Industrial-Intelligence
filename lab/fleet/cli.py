@@ -100,6 +100,11 @@ def add(subs):
     q.add_argument("port")
     q.add_argument("url")
     q.add_argument("ca", type=Path)
+    q = cmd.add_parser(
+        "queue-status", help="Check backlog, age and estimated retention headroom"
+    )
+    q.add_argument("--queue", type=Path, default=Path("runs/queue.sqlite"))
+    q.add_argument("--device")
     for name in ("pair", "authorize", "stage", "spool", "forward"):
         q = cmd.add_parser(name)
         q.add_argument("device")
@@ -206,6 +211,8 @@ def execute(a):
         from .power import meter
 
         return meter(a.path, a.mains)
+    if task == "queue-status":
+        return edge.queue_status(a.queue, a.device)
     if task == "restore":
         return security.restore(a.archive, a.db, get("FLEET_BACKUP_PASSWORD"))
     if task in ("spool", "forward"):

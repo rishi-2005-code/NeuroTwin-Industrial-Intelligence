@@ -90,3 +90,33 @@ class Buffer(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             edge.Spool(":memory:", max_pending=False)
+
+    def test_queue_status_matches_collector_cutoffs_without_leaking_payloads(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        with (
+            TemporaryDirectory() as tmp,
+            patch.dict("os.environ", FLEET_QUEUE_DAYS="1"),
+        ):
+            path = Path(tmp) / "queue #1"
+            with self.assertRaises(FileNotFoundError):
+                edge.queue_status(path)
+            disk = edge.Spool(path)
+            try:
+                now = 90000
+                for key, offset in [("D", -86401), ("D", 11), ("A", -86400), ("A", 10)]:
+                    disk.put(key, now + offset, 1, point())
+                audit = edge.queue_status(path, now=now)
+                self.assertEqual(audit["pending"], 4)
+                a, d = audit["devices"]
+                self.assertFalse(a["blocked"])
+                self.assertEqual(
+                    (d["expired"], d["ahead_of_clock"], d["expires_in_s"]), (1, 1, -1)
+                )
+                self.assertEqual(edge.queue_status(path, "D", now=now)["devices"], [d])
+                self.assertNotIn("rpm", dump(audit))
+                self.assertEqual(path.stat().st_mode & 0o077, 0)
+            finally:
+                disk.db.close()

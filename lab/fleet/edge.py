@@ -113,6 +113,57 @@ def packet(p, *, allow_fetch=False):
     return p
 
 
+def retention_seconds():
+    days = int(os.getenv("FLEET_QUEUE_DAYS", "7"))
+    if not 1 <= days <= 31:
+        raise ValueError("Retention must be 1 to 31 days")
+    return days * 86400
+
+
+def queue_status(path, device=None, *, now=None):
+    """Inspect a queue without creating it or returning any measurement values."""
+    from contextlib import closing
+    from pathlib import Path
+
+    now = int(time.time()) if now is None else now
+    ttl = retention_seconds()
+    where = " WHERE device=?" if device is not None else ""
+    args = (code(device),) if device is not None else ()
+    query = (
+        """SELECT device,count(*),min(t),max(t),sum(length(payload)),
+             sum(t<?),sum(t>?) FROM spool"""
+        + where
+        + " GROUP BY device ORDER BY device"
+    )
+    with closing(
+        sqlite3.connect(Path(path).resolve(strict=True).as_uri() + "?mode=ro", uri=True)
+    ) as db:
+        result = []
+        for key, n, oldest, latest, size, expired, future in db.execute(
+            query, (now - ttl, now + 10, *args)
+        ):
+            result.append(
+                dict(
+                    device=key,
+                    pending=n,
+                    payload_bytes=size,
+                    oldest=oldest,
+                    newest=latest,
+                    oldest_age_s=now - oldest,
+                    expires_in_s=oldest + ttl - now,
+                    expired=expired,
+                    ahead_of_clock=future,
+                    blocked=bool(expired or future),
+                )
+            )
+        return dict(
+            as_of=now,
+            retention_s=ttl,
+            pending=sum(d["pending"] for d in result),
+            devices=result,
+        )
+
+
 def receive(s, device, signature, body):
     """Idempotent POST. The signed timestamp is the end of a non-overlapping measurement."""
     if s.demo or len(body) > 8192:
@@ -127,8 +178,7 @@ def receive(s, device, signature, body):
         p = packet(parse_json(body), allow_fetch=True)
         t = p["t"]
         now = int(time.time())
-        retention = int(os.getenv("FLEET_QUEUE_DAYS", "7"))
-        if not 1 <= retention <= 31 or now - t > retention * 86400 or t > now + 10:
+        if now - t > retention_seconds() or t > now + 10:
             raise ValueError("Clock or queue outside allowed window")
         version = count(p["version"])
         from ..water.access import guard
