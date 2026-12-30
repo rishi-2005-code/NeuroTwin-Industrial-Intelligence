@@ -86,8 +86,14 @@ def add(subs):
     q.add_argument("role", choices=[*security.ACCESS, "admin"])
     q = cmd.add_parser("revoke")
     q.add_argument("user")
-    for name in ("backup", "restore"):
-        cmd.add_parser(name).add_argument("archive", type=Path)
+    for name in ("backup", "restore", "backup-check"):
+        q = cmd.add_parser(name)
+        q.add_argument("archive", type=Path)
+        if name != "backup":
+            q.add_argument(
+                "--expect-head",
+                help="Journal head independently saved when the archive was created",
+            )
     q = cmd.add_parser("apply")
     q.add_argument("file", type=Path, help="JSON list of local operations")
     q = cmd.add_parser("import")
@@ -231,8 +237,16 @@ def execute(a):
         return site_report(a.db, a.site, a.hours, a.end)
     if task == "queue-status":
         return edge.queue_status(a.queue, a.device)
+    if task == "backup-check":
+        return security.check_backup(
+            a.archive, get("FLEET_BACKUP_PASSWORD"), expected_head=a.expect_head
+        )
     if task == "restore":
-        return security.restore(a.archive, a.db, get("FLEET_BACKUP_PASSWORD"))
+        return security.restore(
+            a.archive, a.db, get("FLEET_BACKUP_PASSWORD"), expected_head=a.expect_head
+        )
+    if task == "backup" and not a.db.is_file():
+        raise ValueError("Supply an existing site database")
     if task in ("spool", "forward"):
         a.queue.parent.mkdir(exist_ok=True, parents=True)
         q = edge.Spool(a.queue)

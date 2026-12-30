@@ -5,6 +5,7 @@ import hmac
 import os
 import secrets
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pyotp
@@ -148,7 +149,9 @@ def backup(s, dest, password):
     return {"bytes": len(blob), "journal_head": head}
 
 
-def restore(source, dest, password):
+@contextmanager
+def _recover(source, password, expected_head):
+    """Exercise the same in-memory recovery path for rehearsal and publication."""
     data = Path(source).read_bytes()
     if len(data) < 49 or data[:5] != b"ECUT1":
         raise ValueError("Unknown archive format")
@@ -163,7 +166,11 @@ def restore(source, dest, password):
         src.db.deserialize(raw)
         if src.sql("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise ValueError("Invalid snapshot")
-        src.audit()
+        if src.one("SELECT value FROM config WHERE name='origin'")["value"] != "site":
+            raise ValueError("Expected site archive")
+        archived = src.audit()["head"]
+        if expected_head is not None and expected_head != archived:
+            raise ValueError("Archive does not match the supplied journal head")
         with src.db:
             from ..pilot.tenants import bind
             from .field import reset_installation
@@ -177,6 +184,34 @@ def restore(source, dest, password):
             src.sql("UPDATE releases SET state='Suspended'")
             src.sql("UPDATE outgoing SET state='Unconfirmed' WHERE state='Queued'")
             src.log("host", "restore")
+        src.sql("VACUUM")
+        if (
+            src.sql("PRAGMA integrity_check").fetchone()[0] != "ok"
+            or src.sql("PRAGMA foreign_key_check").fetchone()
+        ):
+            raise ValueError("Restored database failed consistency checks")
+        yield src, archived, src.audit()["head"]
+    finally:
+        src.db.close()
+
+
+def check_backup(source, password, *, expected_head=None):
+    with _recover(source, password, expected_head) as (src, archived, _):
+        inventory = src.one("""SELECT (SELECT count(*) FROM assets) AS assets,
+            (SELECT count(*) FROM samples) AS samples,
+            (SELECT max(t) FROM samples) AS newest_sample,
+            (SELECT count(*) FROM devices WHERE enabled=0) AS disabled_devices,
+            (SELECT count(*) FROM outgoing WHERE state='Unconfirmed') AS orders_to_reconcile""")
+        return dict(
+            verified=True,
+            journal_head=archived,
+            anchor_checked=expected_head is not None,
+            **inventory,
+        )
+
+
+def restore(source, dest, password, *, expected_head=None):
+    with _recover(source, password, expected_head) as (src, _, head):
         # An old sidecar can replay state from another database when SQLite opens
         # the recovered file. Require an unused name, including its sidecars.
         if any(
@@ -184,16 +219,7 @@ def restore(source, dest, password):
             for suffix in ("-wal", "-journal", "-shm")
         ):
             raise FileExistsError("Choose a recovery path without SQLite sidecars")
-        src.sql("VACUUM")
-        if (
-            src.sql("PRAGMA integrity_check").fetchone()[0] != "ok"
-            or src.sql("PRAGMA foreign_key_check").fetchone()
-        ):
-            raise ValueError("Restored database failed consistency checks")
-        head = src.audit()["head"]
         _publish(dest, src.db.serialize())
-    finally:
-        src.db.close()
     return {
         "restored": str(dest),
         "journal_head": head,

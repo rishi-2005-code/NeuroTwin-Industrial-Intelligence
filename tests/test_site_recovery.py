@@ -81,3 +81,24 @@ class Recovery(unittest.TestCase):
         with self.assertRaises(ValueError):
             security.restore(self.archive, self.dest, PASSWORD)
         self.assertFalse(self.dest.exists())
+
+    def test_rehearsal_matches_external_head_without_writing_site_or_archive(self):
+        report = security.backup(self.site, self.archive, PASSWORD)
+        before = self.archive.read_bytes()
+        check = security.check_backup(
+            self.archive, PASSWORD, expected_head=report["journal_head"]
+        )
+        self.assertEqual(
+            (check["assets"], check["samples"], check["newest_sample"]), (1, 0, None)
+        )
+        self.assertTrue(check["anchor_checked"])
+        self.assertFalse(self.dest.exists())
+        self.assertEqual(self.archive.read_bytes(), before)
+        self.assertEqual(self.site.audit()["head"], report["journal_head"])
+        for fn, args in [(security.check_backup, ()), (security.restore, (self.dest,))]:
+            with self.assertRaisesRegex(ValueError, "journal head"):
+                fn(self.archive, *args, PASSWORD, expected_head="genesis")
+        self.assertFalse(self.dest.exists())
+        self.archive.write_bytes(before[:-5])
+        with self.assertRaises(ValueError):
+            security.check_backup(self.archive, PASSWORD)
