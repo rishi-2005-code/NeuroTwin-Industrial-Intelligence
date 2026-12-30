@@ -26,6 +26,26 @@ class Collector(unittest.TestCase):
     def deliver(self, b):
         return edge.receive(self.s, "D", edge.mac(self.key, b), b)
 
+    def test_manual_entries_and_sensor_errors_cannot_resolve_recorder_outage(self):
+        from unittest.mock import patch
+
+        with patch("time.time", return_value=self.t):
+            self.deliver(dump(dict(t=self.t, version=1, reading=point())).encode())
+        with patch("time.time", return_value=self.t + 40):
+            self.s.call("ingest", dict(asset="M", t=self.t + 40, reading=point()))
+            self.assertEqual(self.s.tick(), 1)
+        for dt in (50, 60, 70, 80, 90, 100):
+            with patch("time.time", return_value=self.t + dt):
+                self.deliver(
+                    dump(
+                        dict(
+                            t=self.t + dt, version=1, reading=point(flags=int(dt == 70))
+                        )
+                    ).encode()
+                )
+                link = next(j for j in self.s.jobs() if j["source"] == "watchdog")
+                self.assertEqual(link["status"], "Closed" if dt == 100 else "Review")
+
     def test_first_receipt_survives_ack_loss_and_rejected_intervals(self):
         from unittest.mock import patch
 

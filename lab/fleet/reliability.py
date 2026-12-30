@@ -116,8 +116,11 @@ def watch(s, now=None):
         return 0
     now = int(time.time()) if now is None else now
     opened = 0
-    for row in s.sql("""SELECT id,meta,(SELECT MAX(t) FROM samples WHERE samples.asset=assets.id) AS last
-        FROM assets WHERE json_extract(meta,'$.expected_seconds') IS NOT NULL"""):
+    for row in s.sql("""SELECT a.id,a.meta,
+        CASE WHEN d.id IS NULL THEN (SELECT MAX(t) FROM samples WHERE asset=a.id)
+             ELSE NULLIF(d.last,0) END AS last
+        FROM assets a LEFT JOIN devices d ON d.asset=a.id AND d.enabled=1
+        WHERE json_extract(a.meta,'$.expected_seconds') IS NOT NULL"""):
         a = json.loads(row["meta"])
         last = row["last"] or a.get("registered")
         if last is None or now - last <= 3 * a["expected_seconds"]:
@@ -151,9 +154,14 @@ def restore_link(s, key, t, expected):
     for row in rows:
         j = json.loads(row["body"])
         recent = s.recent(key, 3)
+        paired = s.one(
+            "SELECT id FROM devices WHERE asset=? AND enabled=1", (key,), False
+        )
         if (
             len(recent) < 3
             or recent[0]["t"] < j["created"]
+            or any(r["x"]["flags"] for r in recent)
+            or (paired and any(r["source"] != "edge:" + paired["id"] for r in recent))
             or any(b["t"] - a["t"] > 3 * expected for a, b in zip(recent, recent[1:]))
         ):
             continue
